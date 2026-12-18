@@ -406,35 +406,231 @@
   .switch input:checked + .slider-sw { background: #18181b; }
   .switch input:checked + .slider-sw::before { transform: translateX(16px); }
 
-  /* History List */
-  .search-input {
-    width: 100%; padding: 9px 13px; border-radius: 10px;
+  /* History Timeline & Filter Toolbar */
+  .hist-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .hist-head-left {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .hist-stat-pill {
+    font-size: 11.5px; font-weight: 600; color: var(--ink-2);
+    background: #eef2f6; border: 1px solid var(--border);
+    padding: 3px 10px; border-radius: 99px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hist-ret-toggle {
+    display: inline-flex; align-items: center; gap: 6px;
     border: 1px solid var(--border); background: var(--surface);
-    font-size: 13px; font-family: inherit; outline: none; margin-bottom: 12px;
-    user-select: text;
+    color: var(--ink-2); font-size: 12px; font-weight: 600;
+    padding: 6px 12px; border-radius: 9px; cursor: pointer;
+    font-family: inherit; transition: all 0.15s ease;
+    box-shadow: var(--shadow-sm);
   }
-  .search-input:focus { border-color: #18181b; }
-  .hist-list { display: flex; flex-direction: column; gap: 10px; }
-  .hist-card {
+  .hist-ret-toggle:hover { background: #f8fafc; color: var(--ink); border-color: #cbd5e1; }
+  .hist-ret-toggle.open { background: #18181b; color: #ffffff; border-color: #18181b; }
+  .hist-ret-toggle svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+  .retention-drawer {
     background: var(--surface); border: 1px solid var(--border);
-    border-radius: 13px; padding: 13px 15px;
-    transition: border-color 0.15s;
+    border-radius: var(--radius-lg); padding: 15px 18px;
+    margin-bottom: 14px; box-shadow: var(--shadow-sm);
+    animation: fadeIn 0.16s ease;
   }
-  .hist-card:hover { border-color: #cbd5e1; }
-  .hist-meta {
+  .retention-drawer[hidden] { display: none; }
+  .ret-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap; padding-bottom: 12px; margin-bottom: 12px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .ret-summary { font-size: 12.5px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .ret-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .ret-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+    margin-bottom: 13px;
+  }
+  .ret-field {
+    background: #f8fafc; border: 1px solid var(--border-soft);
+    border-radius: 12px; padding: 10px 12px;
+  }
+  .ret-field-label {
     display: flex; align-items: center; justify-content: space-between;
-    font-size: 11px; color: var(--ink-3); margin-bottom: 6px;
+    font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 7px;
   }
+  .ret-field-unit { font-size: 11px; color: var(--ink-3); font-weight: 500; }
+  .ret-input {
+    width: 100%; padding: 7px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: #ffffff;
+    font-size: 13px; font-weight: 600; color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    outline: none; user-select: text;
+  }
+  .ret-input:focus { border-color: #18181b; }
+  .ret-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+  .ret-chip {
+    border: 1px solid var(--border); background: #ffffff; color: var(--ink-2);
+    font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 6px;
+    cursor: pointer; font-family: inherit; transition: all 0.14s ease;
+  }
+  .ret-chip:hover { border-color: #94a3b8; color: var(--ink); }
+  .ret-chip.active { background: #18181b; color: #ffffff; border-color: #18181b; }
+  .ret-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+
+  .hist-toolbar {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 12px 14px;
+    margin-bottom: 14px; box-shadow: var(--shadow-sm);
+  }
+  .hist-filter-row {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .search-wrap {
+    position: relative; flex: 1 1 220px; min-width: 180px;
+  }
+  .search-wrap svg {
+    position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+    width: 15px; height: 15px; color: var(--ink-3); pointer-events: none;
+  }
+  .search-input {
+    width: 100%; padding: 8px 12px 8px 33px; border-radius: 10px;
+    border: 1px solid var(--border); background: #f8fafc;
+    font-size: 12.5px; font-family: inherit; outline: none;
+    user-select: text; color: var(--ink); transition: all 0.15s ease;
+  }
+  .search-input:focus { border-color: #18181b; background: #ffffff; }
+  .filter-control {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #f8fafc; border: 1px solid var(--border);
+    border-radius: 10px; padding: 0 9px; height: 35px;
+    font-size: 11.5px; color: var(--ink-3);
+  }
+  .filter-control:focus-within { border-color: #18181b; background: #ffffff; }
+  .filter-control input {
+    border: none; background: transparent; outline: none;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    cursor: pointer;
+  }
+  .filter-sep { color: var(--ink-3); font-weight: 600; }
+  .hist-day-strip {
+    display: flex; align-items: center; gap: 6px;
+    margin-top: 10px; padding-top: 10px;
+    border-top: 1px solid var(--border-soft);
+    overflow-x: auto; scrollbar-width: thin;
+  }
+  .hist-day-strip[hidden] { display: none; }
+  .day-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--border); background: #f8fafc; color: var(--ink-2);
+    font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 99px;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    font-family: inherit; transition: all 0.14s ease;
+  }
+  .day-chip:hover { background: #f1f5f9; color: var(--ink); border-color: #cbd5e1; }
+  .day-chip.active { background: #18181b; color: #ffffff; border-color: #18181b; }
+  .day-chip-cnt {
+    font-size: 10.5px; padding: 0 6px; border-radius: 99px;
+    background: rgba(15, 23, 42, 0.08); color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .day-chip.active .day-chip-cnt { background: rgba(255, 255, 255, 0.2); color: #ffffff; }
+
+  .hist-list { display: flex; flex-direction: column; gap: 18px; }
+  .tl-group { display: flex; flex-direction: column; gap: 10px; }
+  .tl-date-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 4px;
+  }
+  .tl-date-left {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .tl-date-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+  }
+  .tl-date-text {
+    font-size: 13px; font-weight: 700; color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .tl-date-rel {
+    font-size: 11px; font-weight: 600; color: #059669;
+    background: #ecfdf5; border: 1px solid #d1fae5;
+    padding: 1px 7px; border-radius: 99px;
+  }
+  .tl-date-count {
+    font-size: 11.5px; color: var(--ink-3); font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .tl-items {
+    display: flex; flex-direction: column; gap: 9px;
+    position: relative; padding-left: 4px;
+  }
+  .tl-row {
+    display: flex; align-items: stretch; gap: 12px;
+  }
+  .tl-time-col {
+    width: 68px; flex-shrink: 0; position: relative;
+    display: flex; flex-direction: column; align-items: flex-end;
+    padding-top: 13px; padding-right: 14px;
+  }
+  .tl-time-col::before {
+    content: ""; position: absolute; right: 3px; top: 0; bottom: -10px;
+    width: 1.5px; background: #e2e8f0;
+  }
+  .tl-row:last-child .tl-time-col::before { bottom: 18px; }
+  .tl-time-col::after {
+    content: ""; position: absolute; right: 0; top: 17px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #ffffff; border: 2px solid #94a3b8;
+  }
+  .tl-row:first-child .tl-time-col::after { border-color: #10b981; }
+  .tl-min {
+    font-size: 12.5px; font-weight: 700; color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    line-height: 1.2;
+  }
+  .tl-sec {
+    font-size: 10.5px; color: var(--ink-3); margin-top: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .hist-card {
+    flex: 1; min-width: 0;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 13px; padding: 12px 15px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    box-shadow: var(--shadow-sm);
+  }
+  .hist-card:hover { border-color: #cbd5e1; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05); }
+  .hist-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11px; color: var(--ink-3); margin-bottom: 7px; flex-wrap: wrap;
+  }
+  .hist-meta-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .hist-tag {
     background: #f1f5f9; color: #475569; padding: 2px 7px; border-radius: 6px;
     font-weight: 600; font-size: 10.5px;
   }
+  .hist-tag.live { background: #ecfdf5; color: #059669; }
+  .hist-tag.local { background: #eff6ff; color: #2563eb; }
+  .hist-metric {
+    font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums;
+  }
   .hist-text {
-    font-size: 13px; color: var(--ink); line-height: 1.6;
+    font-size: 13px; color: var(--ink); line-height: 1.65;
     user-select: text; word-break: break-word;
   }
+  .hist-more-wrap {
+    display: flex; justify-content: center; padding: 14px 0 4px;
+  }
+  .hist-end-note {
+    font-size: 11.5px; color: var(--ink-3);
+  }
   .empty-state {
-    text-align: center; padding: 64px 20px; color: var(--ink-3); font-size: 13px;
+    text-align: center; padding: 56px 20px; color: var(--ink-3); font-size: 13px;
+    background: var(--surface); border: 1px dashed var(--border); border-radius: 14px;
   }
 
   /* Advanced Tab */
@@ -575,6 +771,18 @@
   .about-dev-info {
     flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px;
   }
+  .about-brand-head {
+    display: flex; align-items: center; gap: 11px;
+  }
+  .about-brand-logo {
+    width: 42px; height: 42px; padding: 4px;
+    border-radius: 11px; background: #f8fafc;
+    border: 1px solid var(--border);
+    object-fit: contain; display: block; flex-shrink: 0;
+  }
+  .about-brand-title-wrap {
+    display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  }
   .about-wx-row {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
     font-size: 12.5px; color: var(--ink-2);
@@ -647,6 +855,8 @@
   .qr-modal-hint { font-size: 12px; color: var(--ink-2); }
   @media (max-width: 600px) {
     .about-dev-card { flex-direction: column; align-items: flex-start; }
+    .ret-grid { grid-template-columns: 1fr; }
+    .tl-time-col { width: 56px; padding-right: 10px; }
     body { flex-direction: column; }
     .sidebar { width: 100%; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
     .brand { padding: 0 0 6px; }
@@ -888,12 +1098,96 @@
 
       <!-- PAGE 2: HISTORY -->
       <section class="page" id="page-history">
-        <div class="section-head">
-          <span class="section-title">最近转写记录</span>
-          <span class="section-hint">自动保留最近 20 条，焦点点偏永不丢字</span>
+        <div class="hist-head">
+          <div class="hist-head-left">
+            <span class="section-title">转写历史时间轴</span>
+            <span class="hist-stat-pill" id="histStatPill">加载中…</span>
+          </div>
+          <button class="hist-ret-toggle" id="btnToggleRetention" type="button" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+            存储与留存策略
+          </button>
         </div>
-        <input type="text" class="search-input" id="histSearch" placeholder="搜索历史转写内容…" />
+
+        <div class="retention-drawer" id="retentionDrawer" hidden>
+          <div class="ret-top">
+            <div class="ret-summary" id="retCurrentSummary">当前共保存 0 条 · 占用 0 B</div>
+            <div class="ret-presets">
+              <button class="mini-btn" type="button" data-ret-preset="standard">标准推荐</button>
+              <button class="mini-btn" type="button" data-ret-preset="light">轻量省空间</button>
+              <button class="mini-btn" type="button" data-ret-preset="unlimited">永久全留存</button>
+            </div>
+          </div>
+          <div class="ret-grid">
+            <div class="ret-field">
+              <div class="ret-field-label">
+                <span>最长保存天数</span>
+                <span class="ret-field-unit">天（0 = 不限）</span>
+              </div>
+              <input type="number" class="ret-input" id="inpRetDays" min="0" step="1" value="365" />
+              <div class="ret-chips" data-ret-target="inpRetDays">
+                <button class="ret-chip" type="button" data-val="30">30 天</button>
+                <button class="ret-chip" type="button" data-val="90">90 天</button>
+                <button class="ret-chip" type="button" data-val="365">365 天</button>
+                <button class="ret-chip" type="button" data-val="0">不限</button>
+              </div>
+            </div>
+            <div class="ret-field">
+              <div class="ret-field-label">
+                <span>最多保存条数</span>
+                <span class="ret-field-unit">20–100000 / 0 不限</span>
+              </div>
+              <input type="number" class="ret-input" id="inpRetCount" min="0" max="100000" step="10" value="1000" />
+              <div class="ret-chips" data-ret-target="inpRetCount">
+                <button class="ret-chip" type="button" data-val="200">200 条</button>
+                <button class="ret-chip" type="button" data-val="1000">1,000 条</button>
+                <button class="ret-chip" type="button" data-val="5000">5,000 条</button>
+                <button class="ret-chip" type="button" data-val="0">不限</button>
+              </div>
+            </div>
+            <div class="ret-field">
+              <div class="ret-field-label">
+                <span>最大文件大小</span>
+                <span class="ret-field-unit">1–500 MB / 0 不限</span>
+              </div>
+              <input type="number" class="ret-input" id="inpRetMb" min="0" max="500" step="1" value="20" />
+              <div class="ret-chips" data-ret-target="inpRetMb">
+                <button class="ret-chip" type="button" data-val="5">5 MB</button>
+                <button class="ret-chip" type="button" data-val="20">20 MB</button>
+                <button class="ret-chip" type="button" data-val="100">100 MB</button>
+                <button class="ret-chip" type="button" data-val="0">不限</button>
+              </div>
+            </div>
+          </div>
+          <div class="ret-foot">
+            <span class="toggle-sub">超限时自动从最早记录开始清理；所有数据仅保存在本机。</span>
+            <button class="btn btn-primary" id="btnSaveRetention" type="button">保存留存策略</button>
+          </div>
+        </div>
+
+        <div class="hist-toolbar">
+          <div class="hist-filter-row">
+            <div class="search-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" class="search-input" id="histSearch" placeholder="按关键词搜索全部转写记录…" />
+            </div>
+            <label class="filter-control" title="按单日筛选">
+              <span>日期</span>
+              <input type="date" id="histDate" />
+            </label>
+            <div class="filter-control" title="按分钟时间段筛选（可精确到同一分钟）">
+              <span>时段</span>
+              <input type="time" id="histStartTime" aria-label="开始分钟" />
+              <span class="filter-sep">~</span>
+              <input type="time" id="histEndTime" aria-label="结束分钟" />
+            </div>
+            <button class="mini-btn" id="btnHistClear" type="button" disabled>清空筛选</button>
+          </div>
+          <div class="hist-day-strip" id="histDayStrip" hidden></div>
+        </div>
+
         <div class="hist-list" id="histList"></div>
+        <div class="hist-more-wrap" id="histMoreWrap" hidden></div>
       </section>
 
       <!-- PAGE 3: ADVANCED -->
@@ -1026,11 +1320,16 @@
         <div class="panel" id="aboutDevPanel">
           <div class="about-dev-card">
             <div class="about-dev-info">
-              <div class="toggle-title">由 深算AI · 远山 开发与维护</div>
-              <div class="about-wx-row">
-                <span>联系微信</span>
-                <span class="wx-chip">_yshan001</span>
-                <button class="mini-btn" id="btnCopyWechat" type="button">复制微信号</button>
+              <div class="about-brand-head">
+                <img class="about-brand-logo" src="/assets/shensuan_logo.png" alt="深算AI 官方 Logo" />
+                <div class="about-brand-title-wrap">
+                  <div class="toggle-title">由 深算AI · 远山 开发与维护</div>
+                  <div class="about-wx-row">
+                    <span>联系微信</span>
+                    <span class="wx-chip">_yshan001</span>
+                    <button class="mini-btn" id="btnCopyWechat" type="button">复制微信号</button>
+                  </div>
+                </div>
               </div>
               <div class="about-links">
                 <a href="https://github.com/Fuku2020/gemini-voice-input" target="_blank" rel="noopener noreferrer">GitHub 项目主页</a>
@@ -1089,6 +1388,15 @@ const state = {
   desktopPreview: false,
   recordingHotkey: false,
   history: [],
+  history_total: 0,
+  history_file_size_bytes: 0,
+  retention: { history_max_count: 1000, history_max_days: 365, history_max_mb: 20 },
+  histQuery: { q: "", date: "", start_time: "", end_time: "", limit: 50, offset: 0 },
+  histItems: [],
+  histFilteredTotal: 0,
+  histAllDates: [],
+  histDates: [],
+  histRequestSeq: 0,
 };
 
 async function api(path, body = null) {
@@ -1456,36 +1764,256 @@ function renderLocalStatus() {
   }
 }
 
-function renderHistory(filter = "") {
-  const list = document.getElementById("histList");
-  const q = filter.trim().toLowerCase();
-  const rows = state.history.filter(it => !q || (it.text || "").toLowerCase().includes(q));
-  document.getElementById("histBadge").textContent = state.history.length;
-  if (!rows.length) {
-    list.innerHTML = `<div class="empty-state">${q ? "没有找到匹配的记录" : "还没有转写记录，按 Alt + E 说一句话试试吧！"}</div>`;
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatModelBadge(model) {
+  if (!model) return { label: "未知引擎", cls: "" };
+  const m = String(model).toLowerCase();
+  if (m.includes("transcribe")) return { label: "Transcribe 1", cls: "live" };
+  if (m.includes("3.5-flash")) return { label: "3.5 Flash-Lite", cls: "" };
+  if (m.includes("3.1-flash")) return { label: "3.1 Flash-Lite", cls: "" };
+  if (m.includes("local") || m.includes("whisper")) return { label: "本地离线", cls: "local" };
+  return { label: model, cls: "" };
+}
+
+function localIsoDate(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function relativeDateTag(isoDate) {
+  if (!isoDate) return "";
+  if (isoDate === localIsoDate(0)) return "今天";
+  if (isoDate === localIsoDate(-1)) return "昨天";
+  return "";
+}
+
+function hasActiveHistFilter() {
+  const fq = state.histQuery;
+  return Boolean(fq.q || fq.date || fq.start_time || fq.end_time);
+}
+
+function syncRetentionInputs() {
+  const r = state.retention || { history_max_count: 1000, history_max_days: 365, history_max_mb: 20 };
+  const daysEl = document.getElementById("inpRetDays");
+  const cntEl = document.getElementById("inpRetCount");
+  const mbEl = document.getElementById("inpRetMb");
+  if (!daysEl || !cntEl || !mbEl) return;
+  daysEl.value = r.history_max_days ?? 365;
+  cntEl.value = r.history_max_count ?? 1000;
+  mbEl.value = r.history_max_mb ?? 20;
+  syncRetentionChipHighlights();
+}
+
+function syncRetentionChipHighlights() {
+  document.querySelectorAll(".ret-chips").forEach(group => {
+    const inp = document.getElementById(group.dataset.retTarget);
+    if (!inp) return;
+    const cur = String(inp.value).trim();
+    group.querySelectorAll(".ret-chip").forEach(ch => {
+      ch.classList.toggle("active", ch.dataset.val === cur);
+    });
+  });
+}
+
+function updateHistStatsUI() {
+  const badge = document.getElementById("histBadge");
+  if (badge) badge.textContent = state.history_total;
+  const pill = document.getElementById("histStatPill");
+  const sizeStr = formatBytes(state.history_file_size_bytes);
+  if (pill) {
+    pill.textContent = hasActiveHistFilter()
+      ? `命中 ${state.histFilteredTotal} / ${state.history_total} 条 · ${sizeStr}`
+      : `共 ${state.history_total} 条 · ${sizeStr}`;
+  }
+  const retSum = document.getElementById("retCurrentSummary");
+  if (retSum) {
+    retSum.textContent = `当前共保存 ${state.history_total} 条 · 占用 ${sizeStr}`;
+  }
+  const clearBtn = document.getElementById("btnHistClear");
+  if (clearBtn) clearBtn.disabled = !hasActiveHistFilter();
+}
+
+function renderDayChips() {
+  const strip = document.getElementById("histDayStrip");
+  if (!strip) return;
+  const sourceDates = state.histAllDates.length ? state.histAllDates : state.histDates;
+  if (!sourceDates.length) {
+    strip.hidden = true;
+    strip.innerHTML = "";
     return;
   }
-  list.innerHTML = rows.map((it, idx) => `
-    <div class="hist-card">
-      <div class="hist-meta">
-        <div><span>${it.date || ""} ${it.time || ""}</span> &nbsp; <span class="hist-tag">${it.model || ""} · ${it.elapsed || 0}s</span></div>
-        <button class="mini-btn" data-copy-idx="${idx}">复制</button>
+  strip.hidden = false;
+  const activeDate = state.histQuery.date || "";
+  const allChip = `<button class="day-chip ${activeDate === "" ? "active" : ""}" type="button" data-day="">全部日期 <span class="day-chip-cnt">${state.history_total}</span></button>`;
+  const dayButtons = sourceDates.slice(0, 30).map(d => {
+    const rel = relativeDateTag(d.date);
+    const shortLabel = rel ? `${rel} ${d.date.slice(5)}` : d.date;
+    return `<button class="day-chip ${activeDate === d.date ? "active" : ""}" type="button" data-day="${d.date}">${shortLabel} <span class="day-chip-cnt">${d.count}</span></button>`;
+  }).join("");
+  strip.innerHTML = allChip + dayButtons;
+  strip.querySelectorAll(".day-chip").forEach(btn => {
+    btn.onclick = () => {
+      const day = btn.dataset.day || "";
+      state.histQuery.date = day;
+      document.getElementById("histDate").value = day;
+      fetchHistory(false);
+    };
+  });
+}
+
+function renderHistoryTimeline() {
+  const list = document.getElementById("histList");
+  const moreWrap = document.getElementById("histMoreWrap");
+  updateHistStatsUI();
+  renderDayChips();
+
+  const rows = state.histItems || [];
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty-state">${hasActiveHistFilter() ? "当前筛选条件下没有找到转写记录，试试放宽时间段或清空筛选。" : "还没有转写记录，按 Alt + E 说一句话试试吧！"}</div>`;
+    if (moreWrap) { moreWrap.hidden = true; moreWrap.innerHTML = ""; }
+    return;
+  }
+
+  // Group items by date while preserving newest-first order
+  const groups = [];
+  const groupMap = new Map();
+  rows.forEach((it, flatIdx) => {
+    const day = it.date || "未知日期";
+    if (!groupMap.has(day)) {
+      const g = { date: day, items: [] };
+      groupMap.set(day, g);
+      groups.push(g);
+    }
+    groupMap.get(day).items.push({ it, flatIdx });
+  });
+
+  const dateTotalMap = new Map((state.histDates || []).map(d => [d.date, d.count]));
+
+  list.innerHTML = groups.map(g => {
+    const rel = relativeDateTag(g.date);
+    const dayTotal = dateTotalMap.get(g.date) ?? g.items.length;
+    const rowsHtml = g.items.map(({ it, flatIdx }) => {
+      const minute = it.minute || (it.time ? it.time.slice(0, 5) : "--:--");
+      const sec = it.time && it.time.length >= 8 ? it.time.slice(5, 8) : "";
+      const mb = formatModelBadge(it.model);
+      const chars = typeof it.chars === "number" ? it.chars : (it.text || "").length;
+      const elapsed = Number(it.elapsed || 0).toFixed(1).replace(/\.0$/, "");
+      return `
+        <div class="tl-row">
+          <div class="tl-time-col">
+            <span class="tl-min">${minute}</span>
+            ${sec ? `<span class="tl-sec">${sec}</span>` : ""}
+          </div>
+          <div class="hist-card">
+            <div class="hist-meta">
+              <div class="hist-meta-tags">
+                <span class="hist-tag ${mb.cls}">${mb.label}</span>
+                <span class="hist-metric">${chars} 字 · ${elapsed}s</span>
+              </div>
+              <button class="mini-btn" type="button" data-copy-idx="${flatIdx}">复制</button>
+            </div>
+            <div class="hist-text" data-text-idx="${flatIdx}"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+    return `
+      <div class="tl-group">
+        <div class="tl-date-head">
+          <div class="tl-date-left">
+            <span class="tl-date-dot"></span>
+            <span class="tl-date-text">${g.date}</span>
+            ${rel ? `<span class="tl-date-rel">${rel}</span>` : ""}
+          </div>
+          <span class="tl-date-count">当日 ${dayTotal} 条</span>
+        </div>
+        <div class="tl-items">${rowsHtml}</div>
       </div>
-      <div class="hist-text"></div>
-    </div>
-  `).join("");
-  // Safe textContent assignment
-  const textEls = list.querySelectorAll(".hist-text");
-  rows.forEach((it, idx) => { textEls[idx].textContent = it.text || ""; });
+    `;
+  }).join("");
+
+  // Safe textContent assignment to prevent XSS
+  list.querySelectorAll("[data-text-idx]").forEach(el => {
+    const idx = Number(el.dataset.textIdx);
+    el.textContent = (rows[idx] && rows[idx].text) || "";
+  });
+
   list.querySelectorAll("[data-copy-idx]").forEach(btn => {
     btn.onclick = async () => {
       const idx = Number(btn.dataset.copyIdx);
-      await api("/api/copy", { text: rows[idx].text || "" });
+      const txt = (rows[idx] && rows[idx].text) || "";
+      try {
+        await api("/api/copy", { text: txt });
+      } catch {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try { await navigator.clipboard.writeText(txt); } catch {}
+        }
+      }
       btn.textContent = "已复制 ✓";
       btn.classList.add("on-green");
+      showToast("✓ 已复制到剪贴板");
       setTimeout(() => { btn.textContent = "复制"; btn.classList.remove("on-green"); }, 1200);
     };
   });
+
+  if (moreWrap) {
+    moreWrap.hidden = false;
+    if (rows.length < state.histFilteredTotal) {
+      moreWrap.innerHTML = `<button class="btn btn-ghost" id="btnHistMore" type="button">加载更多（已显示 ${rows.length} / ${state.histFilteredTotal} 条）</button>`;
+      document.getElementById("btnHistMore").onclick = () => fetchHistory(true);
+    } else {
+      moreWrap.innerHTML = `<span class="hist-end-note">已显示全部 ${state.histFilteredTotal} 条记录</span>`;
+    }
+  }
+}
+
+async function fetchHistory(append = false) {
+  const seq = ++state.histRequestSeq;
+  const fq = state.histQuery;
+  const offset = append ? state.histItems.length : 0;
+  const params = new URLSearchParams();
+  if (fq.q) params.set("q", fq.q);
+  if (fq.date) params.set("date", fq.date);
+  if (fq.start_time) params.set("start_time", fq.start_time);
+  if (fq.end_time) params.set("end_time", fq.end_time);
+  params.set("limit", String(fq.limit || 50));
+  params.set("offset", String(offset));
+
+  try {
+    const res = await api("/api/history?" + params.toString());
+    if (seq !== state.histRequestSeq) return;
+    if (res.error) {
+      showToast("筛选条件格式有误，请检查日期或时间", true);
+      return;
+    }
+    state.history_total = typeof res.total === "number" ? res.total : 0;
+    state.histFilteredTotal = typeof res.filtered_total === "number" ? res.filtered_total : 0;
+    state.history_file_size_bytes = typeof res.file_size_bytes === "number" ? res.file_size_bytes : 0;
+    if (res.retention) {
+      state.retention = res.retention;
+      syncRetentionInputs();
+    }
+    state.histDates = res.dates || [];
+    if (!hasActiveHistFilter() || !state.histAllDates.length) {
+      state.histAllDates = res.dates || [];
+    }
+    const incoming = res.items || [];
+    state.histItems = append ? state.histItems.concat(incoming) : incoming;
+    renderHistoryTimeline();
+  } catch {
+    if (seq !== state.histRequestSeq) return;
+    showToast("历史记录加载失败，请稍后重试", true);
+  }
 }
 
 // Event bindings
@@ -1494,7 +2022,11 @@ document.querySelectorAll(".nav-item").forEach(btn => {
     const t = btn.dataset.tab;
     document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b === btn));
     document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + t));
-    if (t === "history" || t === "advanced") loadState();
+    if (t === "history") {
+      fetchHistory(false);
+    } else if (t === "advanced") {
+      loadState();
+    }
   };
 });
 
@@ -1577,7 +2109,119 @@ document.getElementById("btnToggleKey").onclick = () => {
   document.getElementById("btnToggleKey").textContent = isPwd ? "隐藏" : "显示";
 };
 
-document.getElementById("histSearch").oninput = e => renderHistory(e.target.value);
+let histSearchTimer = null;
+document.getElementById("histSearch").oninput = e => {
+  state.histQuery.q = e.target.value.trim();
+  clearTimeout(histSearchTimer);
+  histSearchTimer = setTimeout(() => fetchHistory(false), 180);
+};
+document.getElementById("histDate").onchange = e => {
+  state.histQuery.date = e.target.value || "";
+  fetchHistory(false);
+};
+document.getElementById("histStartTime").onchange = e => {
+  state.histQuery.start_time = e.target.value || "";
+  fetchHistory(false);
+};
+document.getElementById("histEndTime").onchange = e => {
+  state.histQuery.end_time = e.target.value || "";
+  fetchHistory(false);
+};
+document.getElementById("btnHistClear").onclick = () => {
+  state.histQuery.q = "";
+  state.histQuery.date = "";
+  state.histQuery.start_time = "";
+  state.histQuery.end_time = "";
+  document.getElementById("histSearch").value = "";
+  document.getElementById("histDate").value = "";
+  document.getElementById("histStartTime").value = "";
+  document.getElementById("histEndTime").value = "";
+  fetchHistory(false);
+};
+
+// Retention drawer bindings
+const btnToggleRetention = document.getElementById("btnToggleRetention");
+const retentionDrawer = document.getElementById("retentionDrawer");
+if (btnToggleRetention && retentionDrawer) {
+  btnToggleRetention.onclick = () => {
+    const willOpen = retentionDrawer.hidden;
+    retentionDrawer.hidden = !willOpen;
+    btnToggleRetention.classList.toggle("open", willOpen);
+    btnToggleRetention.setAttribute("aria-expanded", String(willOpen));
+    if (willOpen) syncRetentionInputs();
+  };
+}
+const RET_PRESETS = {
+  standard: { history_max_days: 365, history_max_count: 1000, history_max_mb: 20 },
+  light: { history_max_days: 90, history_max_count: 200, history_max_mb: 5 },
+  unlimited: { history_max_days: 0, history_max_count: 0, history_max_mb: 0 },
+};
+document.querySelectorAll("[data-ret-preset]").forEach(btn => {
+  btn.onclick = () => {
+    const p = RET_PRESETS[btn.dataset.retPreset];
+    if (!p) return;
+    document.getElementById("inpRetDays").value = p.history_max_days;
+    document.getElementById("inpRetCount").value = p.history_max_count;
+    document.getElementById("inpRetMb").value = p.history_max_mb;
+    syncRetentionChipHighlights();
+  };
+});
+document.querySelectorAll(".ret-chips").forEach(group => {
+  const targetId = group.dataset.retTarget;
+  group.querySelectorAll(".ret-chip").forEach(ch => {
+    ch.onclick = () => {
+      const inp = document.getElementById(targetId);
+      if (inp) inp.value = ch.dataset.val;
+      syncRetentionChipHighlights();
+    };
+  });
+});
+["inpRetDays", "inpRetCount", "inpRetMb"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.oninput = syncRetentionChipHighlights;
+});
+document.getElementById("btnSaveRetention").onclick = async () => {
+  const daysRaw = Number(document.getElementById("inpRetDays").value);
+  const countRaw = Number(document.getElementById("inpRetCount").value);
+  const mbRaw = Number(document.getElementById("inpRetMb").value);
+  if (!Number.isInteger(daysRaw) || daysRaw < 0) {
+    showToast("保存天数请填 0（不限）或大于等于 1 的整数", true);
+    return;
+  }
+  if (!Number.isInteger(countRaw) || (countRaw !== 0 && (countRaw < 20 || countRaw > 100000))) {
+    showToast("保存条数请填 0（不限）或 20–100000 的整数", true);
+    return;
+  }
+  if (!Number.isFinite(mbRaw) || (mbRaw !== 0 && (mbRaw < 1 || mbRaw > 500))) {
+    showToast("最大体积请填 0（不限）或 1–500 MB", true);
+    return;
+  }
+  const btn = document.getElementById("btnSaveRetention");
+  btn.disabled = true;
+  try {
+    const res = await api("/api/history/retention", {
+      history_max_days: daysRaw,
+      history_max_count: countRaw,
+      history_max_mb: mbRaw,
+    });
+    if (!res.ok) {
+      showToast("留存策略保存失败，请检查数值范围", true);
+      return;
+    }
+    if (res.retention) state.retention = res.retention;
+    if (typeof res.total === "number") state.history_total = res.total;
+    if (typeof res.file_size_bytes === "number") state.history_file_size_bytes = res.file_size_bytes;
+    state.histAllDates = [];
+    syncRetentionInputs();
+    updateHistStatsUI();
+    showToast("✓ 存储与留存策略已生效");
+    fetchHistory(false);
+  } catch {
+    showToast("未能连接到本地设置服务", true);
+  } finally {
+    btn.disabled = false;
+  }
+};
 
 document.getElementById("chkLocalFallback").onchange = e => {
   state.local_fallback_enabled = e.target.checked;
@@ -1707,6 +2351,8 @@ async function loadState() {
     quota: data.quota || null,
     api_key: data.api_key,
     history: data.history || [],
+    history_total: typeof data.history_total === "number" ? data.history_total : (data.history || []).length,
+    retention: data.retention || state.retention,
   });
   const pill = document.getElementById("statusPill");
   const st = document.getElementById("statusText");
@@ -1718,8 +2364,13 @@ async function loadState() {
     st.textContent = "请配置 API Key";
   }
   syncControlsFromState();
+  syncRetentionInputs();
   renderPreview(false);
-  renderHistory(document.getElementById("histSearch").value);
+  document.getElementById("histBadge").textContent = state.history_total;
+  const histPage = document.getElementById("page-history");
+  if (histPage && histPage.classList.contains("active")) {
+    fetchHistory(false);
+  }
 }
 
 // About & Developer QR modal + WeChat copy

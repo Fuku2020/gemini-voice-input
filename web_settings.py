@@ -1,4 +1,5 @@
 import ctypes
+import datetime
 from ctypes import wintypes
 import json
 import logging
@@ -18,10 +19,9 @@ import pyperclip
 from config import (
     ENV_PATH,
     LOG_PATH,
-    get_today_usage_count,
+    history_snapshot,
     is_autostart_enabled,
     load_config,
-    load_history,
     load_ui_settings,
     save_api_key,
     save_enable_sound,
@@ -35,12 +35,17 @@ from config import (
 )
 
 from paths import DATA_DIR, RESOURCE_DIR
+from history_store import DEFAULT_RETENTION, history_query, retention_values
 from handoff import restart_result
 from updater import UpdateManager
 
 logger = logging.getLogger("voice_input")
 HTML_PATH = RESOURCE_DIR / "settings_ui.html"
 WEB_PROFILE_DIR = DATA_DIR / ".web_settings_profile"
+PUBLIC_ASSETS = {
+    "/assets/wechat_yuanshan.jpg": ("wechat_yuanshan.jpg", "image/jpeg"),
+    "/assets/shensuan_logo.png": ("shensuan_logo.png", "image/png"),
+}
 
 BROWSER_CANDIDATES = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -93,7 +98,7 @@ class WebSettingsServer:
             def _valid_host(self):
                 return self.headers.get("Host") == f"127.0.0.1:{outer._port}"
 
-            def _valid_update_post(self):
+            def _valid_json_post(self):
                 origin = self.headers.get("Origin")
                 fetch_site = self.headers.get("Sec-Fetch-Site", "same-origin")
                 hdr = self.headers.get("X-Auth-Token", "")
@@ -115,15 +120,17 @@ class WebSettingsServer:
                     self._send_json({"error": "forbidden"}, 403)
                     return
                 parsed = urlparse(self.path)
-                if self.path == "/assets/wechat_yuanshan.jpg":
-                    image_path = RESOURCE_DIR / "assets" / "wechat_yuanshan.jpg"
+                if self.path in PUBLIC_ASSETS:
+                    filename, mime = PUBLIC_ASSETS[self.path]
+                    image_path = RESOURCE_DIR / "assets" / filename
                     try:
                         image = image_path.read_bytes()
                     except FileNotFoundError:
                         self._send_json({"error": "not_found"}, 404)
                         return
                     self.send_response(200)
-                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Type", mime)
+                    self.send_header("X-Content-Type-Options", "nosniff")
                     self.send_header("Content-Length", str(len(image)))
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
@@ -156,9 +163,27 @@ class WebSettingsServer:
                     self._send_json(dict(outer.updates.status(), previous=restart_result()))
                     return
 
+                if parsed.path == "/api/history":
+                    try:
+                        items, size, policy = history_snapshot()
+                        result = history_query(items, size, policy, parse_qs(parsed.query, keep_blank_values=True))
+                    except ValueError as exc:
+                        self._send_json({"error": "invalid_query", "field": str(exc)}, 400)
+                    except OSError:
+                        self._send_json({"error": "history_unavailable"}, 500)
+                    else:
+                        self._send_json(result)
+                    return
+
                 if parsed.path == "/api/state":
                     cfg = load_config()
                     ui = load_ui_settings()
+                    try:
+                        items, _, policy = history_snapshot()
+                    except OSError:
+                        self._send_json({"error": "history_unavailable"}, 500)
+                        return
+                    today = datetime.date.today().isoformat()
                     local_status = outer.local_asr.get_status(cfg["local_asr_model"])
                     if not local_status.get("supported", True):
                         cfg["preferred_mode"] = "live"
@@ -174,8 +199,10 @@ class WebSettingsServer:
                             "api_key": cfg["api_key"],
                             "has_key": bool(cfg["api_key"]),
                             "autostart": is_autostart_enabled(),
-                            "today_count": get_today_usage_count(),
-                            "history": load_history(),
+                            "today_count": sum(item["date"] == today for item in items),
+                            "history": items[:20],
+                            "history_total": len(items),
+                            "retention": policy,
                             "quota": outer.get_quota(),
                             "local_fallback_enabled": cfg["local_fallback_enabled"],
                             "local_asr": local_status,
@@ -197,7 +224,7 @@ class WebSettingsServer:
 
                 parsed = urlparse(self.path)
                 if parsed.path in {"/api/update/check", "/api/update/apply"}:
-                    if not self._valid_update_post():
+                    if not self._valid_json_post():
                         self._send_json({"error": "forbidden"}, 403)
                         return
                     starting = (outer.updates.check_async() if parsed.path.endswith("/check")
@@ -215,8 +242,11 @@ class WebSettingsServer:
                 raw = self.rfile.read(length) if length > 0 else b"{}"
                 try:
                     body = json.loads(raw.decode("utf-8"))
-                except Exception:
-                    body = {}
+                    if not isinstance(body, dict):
+                        raise ValueError
+                except (UnicodeError, ValueError):
+                    self._send_json({"error": "invalid_body"}, 400)
+                    return
 
                 if parsed.path == "/api/preview":
                     ui = body.get("ui") or load_ui_settings()
@@ -230,42 +260,91 @@ class WebSettingsServer:
                     self._send_json({"ok": True})
                     return
 
-                if parsed.path == "/api/save":
+                if parsed.path in {"/api/save", "/api/settings", "/api/history/retention"}:
+                    retention_only = parsed.path == "/api/history/retention"
+                    ui = body.get("ui", {}) if not retention_only else {}
+                    if not isinstance(ui, dict):
+                        if ui is None and parsed.path == "/api/save":
+                            ui = {}
+                        else:
+                            self._send_json({"error": "invalid_body"}, 400)
+                            return
+                    patch = {}
+                    try:
+                        for key in DEFAULT_RETENTION:
+                            if key in ui and key in body and (type(ui[key]) != type(body[key]) or ui[key] != body[key]):
+                                raise ValueError(key)
+                            if key in body or key in ui:
+                                patch[key] = body[key] if key in body else ui[key]
+                        if patch or retention_only:
+                            if not self._valid_json_post():
+                                self._send_json({"error": "forbidden"}, 403)
+                                return
+                            if not patch:
+                                raise ValueError("retention")
+                            retention_values(patch)
+                    except ValueError as exc:
+                        self._send_json({"ok": False, "error": "invalid_retention", "field": str(exc)}, 400)
+                        return
+
+                    # The alias accepts partial settings. Keep the deployed /api/save
+                    # behavior for legacy full-form requests.
+                    legacy = parsed.path == "/api/save" and not patch
                     new_hotkey = str(body.get("hotkey", "")).strip()
-                    if new_hotkey:
+                    if new_hotkey and not retention_only:
                         ok, hk_res = outer.on_update_hotkey(new_hotkey)
                         if not ok:
                             self._send_json({"ok": False, "error": hk_res}, 400)
                             return
                         save_hotkey(hk_res)
 
-                    ui = body.get("ui") or load_ui_settings()
-                    save_ui_settings(ui)
-                    save_enable_sound(bool(body.get("enable_sound", False)))
-                    save_enter_to_confirm(bool(body.get("enter_to_confirm", True)))
-                    save_restore_clipboard(bool(body.get("restore_clipboard", True)))
-                    local_supported = outer.local_asr.is_supported()
-                    preferred_mode = str(body.get("preferred_mode", "live"))
-                    if not local_supported and preferred_mode == "local":
-                        preferred_mode = "live"
-                    save_preferred_mode(preferred_mode)
-                    save_local_fallback(
-                        local_supported and bool(body.get("local_fallback_enabled", False)),
-                        str(body.get("local_asr_model", "base")),
-                    )
-                    key_val = str(body.get("api_key", "")).strip()
-                    if key_val:
-                        save_api_key(key_val)
                     try:
-                        autostart = bool(body.get("autostart", is_autostart_enabled()))
-                        if autostart != is_autostart_enabled():
-                            set_autostart(autostart)
+                        if not retention_only:
+                            for key, saver, default in (
+                                ("enable_sound", save_enable_sound, False),
+                                ("enter_to_confirm", save_enter_to_confirm, True),
+                                ("restore_clipboard", save_restore_clipboard, True),
+                            ):
+                                if legacy or key in body:
+                                    saver(bool(body.get(key, default)))
+                            if legacy or {"preferred_mode", "local_fallback_enabled", "local_asr_model"} & body.keys():
+                                cfg = load_config() if not legacy else {}
+                                local_supported = outer.local_asr.is_supported()
+                                if legacy or "preferred_mode" in body:
+                                    mode = str(body.get("preferred_mode", "live"))
+                                    save_preferred_mode("live" if not local_supported and mode == "local" else mode)
+                                if legacy or {"local_fallback_enabled", "local_asr_model"} & body.keys():
+                                    save_local_fallback(
+                                        local_supported and bool(body.get("local_fallback_enabled", cfg.get("local_fallback_enabled", False))),
+                                        str(body.get("local_asr_model", cfg.get("local_asr_model", "base"))),
+                                    )
+                            key_val = str(body.get("api_key", "")).strip()
+                            if key_val:
+                                save_api_key(key_val)
+                            if "autostart" in body:
+                                autostart = bool(body["autostart"])
+                                if autostart != is_autostart_enabled():
+                                    set_autostart(autostart)
                     except (OSError, subprocess.SubprocessError):
-                        self._send_json({"ok": False, "error": "无法修改 Windows 开机启动入口"}, 500)
+                        self._send_json({"ok": False, "error": "settings_write_failed"}, 500)
                         return
-                    outer.on_hide_desktop_preview()
-                    outer.on_apply(ui)
-                    self._send_json({"ok": True, "hotkey": load_config()["hotkey"]})
+                    try:
+                        saved_ui, stats = save_ui_settings(ui, patch or None)
+                    except (ValueError, TypeError, OverflowError):
+                        self._send_json({"ok": False, "error": "invalid_settings"}, 400)
+                        return
+                    except OSError:
+                        error = "retention_write_failed" if patch else "settings_write_failed"
+                        self._send_json({"ok": False, "error": error}, 500)
+                        return
+                    result = {"ok": True}
+                    if stats is not None:
+                        result.update(stats)
+                    if not retention_only:
+                        outer.on_hide_desktop_preview()
+                        outer.on_apply(saved_ui)
+                        result["hotkey"] = load_config()["hotkey"]
+                    self._send_json(result)
                     return
 
                 if parsed.path == "/api/copy":
@@ -322,6 +401,39 @@ class WebSettingsServer:
             return response.status == 200 and json.loads(response.read())["version"] == self.updates.version()["version"]
         except (OSError, ValueError):
             return False
+        finally:
+            conn.close()
+
+    def verify_history_startup(self):
+        """Check the running server without logging credentials or history text."""
+        conn = HTTPConnection("127.0.0.1", self._port, timeout=3)
+        try:
+            for path, (_, mime) in PUBLIC_ASSETS.items():
+                conn.request("GET", path)
+                response = conn.getresponse()
+                if response.status != 200 or response.getheader("Content-Type") != mime or not response.read():
+                    return None
+            headers = {"X-Auth-Token": self.token}
+            conn.request("GET", "/api/history?limit=1", headers=headers)
+            response = conn.getresponse()
+            if response.status != 200:
+                return None
+            history = json.loads(response.read())
+            conn.request("GET", "/api/state", headers=headers)
+            response = conn.getresponse()
+            if response.status != 200:
+                return None
+            state = json.loads(response.read())
+            if (not {"items", "total", "filtered_total", "file_size_bytes", "dates", "retention"} <= history.keys()
+                    or state["history_total"] != history["total"] or state["retention"] != history["retention"]
+                    or len(history["items"]) != min(1, history["total"])
+                    or sum(group["count"] for group in history["dates"]) != history["filtered_total"]
+                    or any(not {"id", "timestamp", "date", "minute", "time", "text", "model", "elapsed", "chars"}
+                           <= item.keys() for item in history["items"])):
+                return None
+            return history["total"]
+        except (OSError, KeyError, ValueError, TypeError):
+            return None
         finally:
             conn.close()
 

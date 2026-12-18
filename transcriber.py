@@ -2,6 +2,7 @@ import asyncio
 import datetime
 import io
 import logging
+import math
 import re
 import time
 import wave
@@ -60,6 +61,186 @@ def is_rate_limit_error(exc: Exception) -> bool:
     return "429" in msg or "RESOURCE_EXHAUSTED" in msg or "QUOTA" in msg
 
 
+_CJK_CHAR = re.compile(_CJK)
+
+
+def _word_char(char: str) -> bool:
+    return (char.isalnum() or char == "_") and not _CJK_CHAR.fullmatch(char)
+
+
+def _join_segment(previous: str, incoming: str) -> str:
+    if previous and incoming and not previous[-1].isspace() and not incoming[0].isspace():
+        if (_word_char(previous[-1]) or previous[-1] in ".?!,;:") and _word_char(incoming[0]):
+            return previous + " " + incoming
+    return previous + incoming
+
+
+def _shared_prefix(left: str, right: str) -> int:
+    for i, (a, b) in enumerate(zip(left, right)):
+        if a != b:
+            return i
+    return min(len(left), len(right))
+
+
+def _meaningful(text: str) -> bool:
+    return len(_CJK_CHAR.findall(text)) >= 4 or len(re.findall(r"\w+", text)) >= 2
+
+
+def _suffix_overlap(left: str, right: str) -> int:
+    """Find the longest usable suffix/prefix overlap in linear time."""
+    if not left or not right:
+        return 0
+    failure = [0] * len(right)
+    j = 0
+    for i in range(1, len(right)):
+        while j and right[j] != right[i]:
+            j = failure[j - 1]
+        if right[j] == right[i]:
+            j += 1
+        failure[i] = j
+    j = 0
+    for char in left[-len(right):]:
+        while j and (j == len(right) or right[j] != char):
+            j = failure[j - 1]
+        if right[j] == char:
+            j += 1
+    # A complete short word or a partial word is weak evidence of a replay.
+    while j:
+        start = len(left) - j
+        if ((not start or not (_word_char(left[start - 1]) and _word_char(left[start])))
+                and (j == len(right) or not (_word_char(right[j - 1]) and _word_char(right[j])))
+                and _meaningful(right[:j])):
+            return j
+        j = failure[j - 1]
+    return 0
+
+
+def _transcript_span(frame):
+    words = getattr(frame, "words", None)
+    if not words:
+        return None
+    try:
+        start = float(words[0].start_offset.removesuffix("s"))
+        end = float(words[-1].end_offset.removesuffix("s"))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return (start, end) if math.isfinite(start) and math.isfinite(end) and 0 <= start < end else None
+
+
+class _LiveText:
+    """Merge input hypotheses within a recording using available frame boundaries."""
+
+    def __init__(self):
+        self.committed = ""
+        self.active = ""
+        self.interim = None
+        self.span = None
+        self.completed_span = None
+        self._before_completed = ""
+        self.new_turn = False
+        self.seen_input = False
+        self.model_text = ""
+
+    @property
+    def input_text(self):
+        return _join_segment(self.committed, self.active)
+
+    def _merge(self, frame):
+        incoming = frame.text
+        span = _transcript_span(frame)
+        previous = self.input_text
+        current_span = self.span or self.completed_span
+        disjoint = bool(span and current_span and span[0] >= current_span[1])
+        same_active = bool(span and self.span and abs(span[0] - self.span[0]) <= 0.03)
+        same_completed = bool(span and self.completed_span and
+                              abs(span[0] - self.completed_span[0]) <= 0.03)
+        if disjoint or (incoming.startswith(("\n", "\r")) and not same_active and not same_completed):
+            return previous, incoming, span
+        if same_completed and not self.span:
+            # An explicitly identified replay of the latest finalized segment.
+            return self._before_completed, incoming, span
+        if previous and incoming.startswith(previous) and incoming != previous:
+            if not (self.new_turn or not self.active) or _meaningful(previous):
+                return "", incoming, span or self.span
+        if self.committed and self.active and incoming.startswith(self.committed):
+            # A recording-wide revision may alter the current segment's suffix.
+            remainder = incoming[len(self.committed):]
+            if same_completed or (remainder and _meaningful(self.committed)
+                                  and _shared_prefix(remainder.lstrip(), self.active.lstrip()) >= 4):
+                return "", incoming, span or self.span
+        if not self.active:
+            return self.committed, incoming, span
+        if same_active:
+            return self.committed, incoming, span
+        if incoming == self.active:
+            if (self.new_turn or not _meaningful(incoming)) and not (span and current_span):
+                return previous, incoming, span
+            return self.committed, self.active, self.span
+        if not self.new_turn or (span and current_span):
+            if incoming.startswith(self.active):
+                return self.committed, incoming, span or self.span
+            if self.active.startswith(incoming):
+                return self.committed, self.active, self.span
+            prefix = _shared_prefix(self.active, incoming)
+            if prefix >= min(len(self.active), len(incoming)) * 0.4 and _meaningful(incoming[:prefix]):
+                return self.committed, incoming, span or self.span
+            overlap = _suffix_overlap(self.active, incoming)
+            if overlap and overlap < len(incoming):
+                return self.committed, self.active + incoming[overlap:], span or self.span
+        return previous, incoming, span
+
+    def snapshot(self):
+        base = self.input_text if self.seen_input else self.model_text
+        if not self.interim or not self.interim.text:
+            return clean_transcript_text(base), ""
+        committed, active, _ = self._merge(self.interim)
+        preview = clean_transcript_text(_join_segment(committed, active))
+        final = clean_transcript_text(self.input_text)
+        if preview.startswith(final):
+            return final, preview[len(final):]
+        # Render a revision as a replacement preview.
+        return "", preview
+
+    def update(self, content):
+        changed = False
+        transcript = getattr(content, "input_transcription", None)
+        if transcript and (transcript.text or getattr(transcript, "finished", None)):
+            if transcript.text:
+                self.seen_input = True
+                self.committed, self.active, self.span = self._merge(transcript)
+                self.new_turn = False
+            if getattr(transcript, "finished", None) and self.active:
+                self._before_completed = self.committed
+                self.committed = self.input_text
+                self.completed_span = self.span
+                self.active = ""
+                self.span = None
+            self.interim = None
+            changed = True
+        else:
+            interim = getattr(content, "interim_input_transcription", None)
+            if interim and interim.text is not None:
+                self.interim = interim
+                changed = True
+
+        model = getattr(content, "model_turn", None)
+        if model and not self.seen_input and not getattr(content, "interrupted", False):
+            for part in model.parts or ():
+                text = getattr(part, "text", None)
+                if text and not getattr(part, "thought", False):
+                    # The SDK defines model parts as incremental output.
+                    self.model_text += text
+                    changed = True
+        if getattr(content, "interrupted", False) and not self.seen_input:
+            changed = changed or bool(self.model_text)
+            self.model_text = ""
+        if getattr(content, "turn_complete", False):
+            # Input transcription is independent of model turns. Use this
+            # only to avoid guessing that a new utterance is overlap.
+            self.new_turn = True
+        return changed
+
+
 class LiveTranscribeSession:
     """Streams 16kHz PCM audio to gemini-transcribe-live-1 (v1beta) in real time."""
 
@@ -75,9 +256,7 @@ class LiveTranscribeSession:
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._audio_queue: Optional[asyncio.Queue] = None
         self._task = None
-        self._final_chunks: list[str] = []
-        self._interim_text: str = ""
-        self._seen_input_transcription: bool = False
+        self._text = _LiveText()
         self.error: Optional[Exception] = None
         self.connected = False
 
@@ -99,8 +278,8 @@ class LiveTranscribeSession:
             except Exception as e:
                 if not self.error:
                     self.error = e
-        combined = "".join(self._final_chunks) + self._interim_text
-        return clean_transcript_text(combined)
+        final, interim = self._text.snapshot()
+        return final + interim
 
     async def _run(self) -> None:
         client = genai.Client(
@@ -141,73 +320,54 @@ class LiveTranscribeSession:
 
                 async def receiver():
                     logged_sample = 0
-                    async for response in session.receive():
-                        sc = getattr(response, "server_content", None)
-                        if not sc:
-                            continue
-                        got_new = False
-
-                        # 1. Real-time self-correcting interim transcript
-                        interim = getattr(sc, "interim_input_transcription", None)
-                        if interim and getattr(interim, "text", None) is not None:
-                            self._interim_text = interim.text or ""
-                            got_new = True
-
-                        # 2. Finalized input_transcription (primary authoritative stream)
-                        it = getattr(sc, "input_transcription", None)
-                        it_text = getattr(it, "text", None) if it else None
-                        if it_text:
-                            self._seen_input_transcription = True
-                            if not self._final_chunks or self._final_chunks[-1] != it_text:
-                                self._final_chunks.append(it_text)
-                            self._interim_text = ""
-                            got_new = True
-
-                        # 3. Fallback model_turn text ONLY if server never sent input_transcription
-                        mt = getattr(sc, "model_turn", None)
-                        if mt and getattr(mt, "parts", None) and not self._seen_input_transcription:
-                            for part in mt.parts:
-                                txt = getattr(part, "text", None)
-                                if txt:
-                                    if not self._final_chunks or self._final_chunks[-1] != txt:
-                                        self._final_chunks.append(txt)
-                                    self._interim_text = ""
-                                    got_new = True
-
-                        if got_new:
+                    while True:
+                        received = False
+                        # google-genai receive() ends at an interaction boundary,
+                        # even while the same microphone recording continues.
+                        async for response in session.receive():
+                            received = True
+                            sc = getattr(response, "server_content", None)
+                            if not sc or not self._text.update(sc):
+                                continue
                             last_rx_time[0] = time.monotonic()
+                            final, interim = self._text.snapshot()
                             if logged_sample < 3:
                                 logged_sample += 1
-                                logger.info(
-                                    "Live RX #%d: interim=%r final_len=%d",
-                                    logged_sample,
-                                    self._interim_text[:30],
-                                    sum(len(c) for c in self._final_chunks),
-                                )
+                                logger.info("Live RX #%d: interim_len=%d final_len=%d",
+                                            logged_sample, len(interim), len(final))
                             if self.on_text_update:
                                 try:
-                                    final_clean = clean_transcript_text("".join(self._final_chunks))
-                                    interim_clean = clean_transcript_text(self._interim_text)
-                                    self.on_text_update(final_clean, interim_clean)
+                                    self.on_text_update(final, interim)
                                 except Exception:
                                     pass
-
-                        if stream_ended.is_set() and getattr(sc, "turn_complete", False):
-                            break
+                        if not received:
+                            return
+                        # Also covers SDK interaction_status=IDLE boundaries.
+                        self._text.new_turn = True
 
                 send_task = asyncio.create_task(sender())
                 recv_task = asyncio.create_task(receiver())
 
-                await send_task
-                # Fast idle flush: exit ~0.55s after last received text chunk (max 2.0s)
-                deadline = time.monotonic() + 2.0
-                while not recv_task.done() and time.monotonic() < deadline:
-                    idle = time.monotonic() - last_rx_time[0]
-                    if (self._final_chunks or self._interim_text) and idle >= 0.55:
-                        break
-                    await asyncio.sleep(0.05)
-                if not recv_task.done():
-                    recv_task.cancel()
+                try:
+                    done, _ = await asyncio.wait((send_task, recv_task),
+                                                 return_when=asyncio.FIRST_COMPLETED)
+                    for task in done:
+                        task.result()
+                    if not send_task.done():
+                        raise ConnectionError("live receive ended before audio stream")
+                    # Model turn completion can precede the last input event.
+                    deadline = time.monotonic() + 2.0
+                    while not recv_task.done() and time.monotonic() < deadline:
+                        if any(self._text.snapshot()) and time.monotonic() - last_rx_time[0] >= 0.55:
+                            break
+                        await asyncio.sleep(0.05)
+                    if recv_task.done():
+                        recv_task.result()
+                finally:
+                    for task in (send_task, recv_task):
+                        if not task.done():
+                            task.cancel()
+                    await asyncio.gather(send_task, recv_task, return_exceptions=True)
         except Exception as e:
             self.error = e
             logger.warning("Live session error (%s): %s", self.model, type(e).__name__)

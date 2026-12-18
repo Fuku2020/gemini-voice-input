@@ -3,8 +3,10 @@ import sys
 
 _instance = None
 _restart_stage = None
-_bundle_probe = False
 if __name__ == "__main__":
+    if "--verify-bundle" in sys.argv:
+        from bundle_probe import verify_bundle
+        sys.exit(verify_bundle())
     from instance import Instance
     _instance = Instance()
     if not _instance.first:
@@ -12,7 +14,6 @@ if __name__ == "__main__":
     if "--mutex-probe" in sys.argv:
         _instance.close()
         sys.exit(42)
-    _bundle_probe = "--verify-bundle" in sys.argv
     from handoff import pending_start
     _permitted, _restart_stage = pending_start()
     if not _permitted:
@@ -58,7 +59,7 @@ from win_utils import GlobalHotkeyListener, paste_text_at_cursor, play_beep
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[] if _bundle_probe else [
+    handlers=[
         logging.FileHandler(LOG_PATH, encoding="utf-8"),
         *([logging.StreamHandler(sys.stdout)] if sys.stdout is not None else []),
     ],
@@ -436,8 +437,8 @@ class GeminiVoiceInputApp:
             elapsed = time.monotonic() - t0
             try:
                 append_history(text, used_model, elapsed)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Could not append history (%s).", type(exc).__name__)
             paste_text_at_cursor(text, restore_clipboard=self.cfg["restore_clipboard"])
             play_beep("done", self.cfg["enable_sound"])
             self._set_state("ready", f"上次: {used_model} ({elapsed:.1f}s)")
@@ -466,7 +467,11 @@ class GeminiVoiceInputApp:
         self.web_settings.open_window("appearance")
 
     def _on_copy_last(self, icon, item) -> None:
-        items = load_history()
+        try:
+            items = load_history()
+        except OSError:
+            logger.warning("Could not read history.")
+            return
         if items:
             pyperclip.copy(items[0].get("text", ""))
             self._set_state(self.state, "已复制上次转写结果")
@@ -530,14 +535,17 @@ class GeminiVoiceInputApp:
                         self.updates.version()["version"])
             if _restart_stage:
                 _restart_stage.joinpath("ready").write_text(f"{os.getpid()} {self.updates.version()['version']}", encoding="ascii")
+        history_total = self.web_settings.verify_history_startup()
+        if history_total is not None:
+            logger.info("Settings history self-check passed (history/state 200, %d entries; PNG/JPEG 200).",
+                        history_total)
+        else:
+            logger.warning("Settings history self-check failed.")
         self.root.mainloop()
 
 
 if __name__ == "__main__":
     try:
-        if _bundle_probe:
-            from bundle_probe import verify_bundle
-            sys.exit(verify_bundle())
         app = GeminiVoiceInputApp()
         app.run()
     finally:

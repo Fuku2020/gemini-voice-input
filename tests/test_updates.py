@@ -64,7 +64,8 @@ class PortableTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.live = self.root / "live"
         self.next = self.root / "next"
-        install(self.live, PROGRAM | {"_internal/obsolete.dll": b"obsolete"}, "1.0.0")
+        from version import VERSION
+        install(self.live, PROGRAM | {"_internal/obsolete.dll": b"obsolete"}, VERSION)
         for key, value in DATA.items():
             path = self.live / key
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -99,7 +100,8 @@ class PortableTests(unittest.TestCase):
         manifest = _extract(legacy_zip, self.stage / "legacy-payload", "2.0.0")
         self.assertIn("THIRD_PARTY_NOTICES.txt", manifest["files"])
         legacy_live = self.root / "legacy-live"
-        install(legacy_live, legacy_program, "1.0.0")
+        from version import VERSION
+        install(legacy_live, legacy_program, VERSION)
         upgrade_stage = self.stage / "legacy-upgrade"
         upgrade_stage.mkdir()
         script = prepare_portable(legacy_zip, upgrade_stage, legacy_live, "2.0.0")

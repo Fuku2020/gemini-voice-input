@@ -1,4 +1,5 @@
 """Non-interactive frozen dependency and resource smoke test."""
+from importlib.util import find_spec
 import tempfile
 from zoneinfo import ZoneInfo
 
@@ -19,10 +20,32 @@ def verify_bundle():
         image.load()
     if not (RESOURCE_DIR / "settings_ui.html").is_file():
         return 3
-    if not (RESOURCE_DIR / "assets" / "wechat_yuanshan.jpg").is_file():
-        return 3
-    if not hasattr(sounddevice, "InputStream") or not hasattr(genai, "Client"):
+    assets = RESOURCE_DIR / "assets"
+    with Image.open(assets / "wechat_yuanshan.jpg") as qr:
+        if qr.format != "JPEG":
+            return 3
+        qr.verify()
+    with Image.open(assets / "shensuan_logo.png") as logo:
+        if (logo.format != "PNG" or logo.size != (256, 256) or logo.mode != "RGBA"
+                or logo.info or (assets / "shensuan_logo.png").stat().st_size > 80_000):
+            return 3
+        logo.load()
+        if logo.getchannel("A").getextrema() != (0, 255):
+            return 3
+    if (not hasattr(sounddevice, "InputStream") or not hasattr(genai, "Client")
+            or numpy.zeros(1, dtype=numpy.float32).item() != 0):
         return 4
+    forbidden = {"faster_whisper", "ctranslate2", "av", "onnxruntime",
+                 "huggingface_hub", "tokenizers", "hf_xet"}
+    if any(find_spec(module) is not None for module in forbidden):
+        return 9
+    for path in RESOURCE_DIR.rglob("*"):
+        name = path.name.lower()
+        if (name in forbidden or name in {"av.libs", "libiomp5md.dll"}
+                or (path.is_file() and (path.suffix.lower() in {".onnx", ".bin"}
+                    or name.startswith(("ctranslate", "onnxruntime", "avcodec-", "avutil-", "avformat-",
+                                        "avfilter-", "avdevice-", "swscale-", "swresample-"))))):
+            return 9
     local_asr = LocalASRManager()
     status = local_asr.get_status()
     if status["supported"] or not status["message"] or status["ready_models"]:
@@ -40,11 +63,4 @@ def verify_bundle():
         file.seek(0)
         if file.read() != b"synthetic":
             return 5
-    model_path = DATA_DIR / "local_models/whisper-small"
-    if (model_path / "model.bin").is_file():
-        model = faster_whisper.WhisperModel(str(model_path), device="cpu", compute_type="int8",
-                                           local_files_only=True)
-        segments, _ = model.transcribe(numpy.zeros(16000, dtype=numpy.float32), language="zh",
-                                       beam_size=1, vad_filter=False)
-        list(segments)
     return 0

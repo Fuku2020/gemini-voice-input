@@ -43,3 +43,4 @@ evidence/
 # Public README showcase and brand assets
 !assets/readme/*.png
 !assets/wechat_yuanshan.jpg
+!assets/shensuan_logo.png

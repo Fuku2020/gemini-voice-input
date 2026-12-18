@@ -15,7 +15,8 @@ a = Analysis(
     binaries=[],
     datas=[(str(root / name), ".") for name in
            ("settings_ui.html", "voice_input.ico", "portable_replace.ps1")]
-          + [(str(root / "assets" / "wechat_yuanshan.jpg"), "assets")],
+          + [(str(root / "assets" / name), "assets") for name in
+             ("wechat_yuanshan.jpg", "shensuan_logo.png")],
     hiddenimports=["pystray._win32", "anyio._backends._asyncio"] +
                    collect_submodules("tzdata", filter=lambda name: ".tests" not in name),
     excludes=["pytest", "unittest", "IPython", "matplotlib", "scipy", "pandas",

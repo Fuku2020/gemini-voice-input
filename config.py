@@ -2,8 +2,13 @@ import datetime
 import json
 import os
 from pathlib import Path
+from threading import RLock
 from dotenv import load_dotenv, set_key
 
+from history_store import (
+    BYTES_PER_MB, DEFAULT_RETENTION, atomic_write, encode_json, history_stats,
+    new_item, prune, read_history, retention_values, stage_bytes,
+)
 from paths import DATA_DIR, RESOURCE_DIR
 from launchers import startup_link, write_shortcut
 
@@ -11,6 +16,8 @@ ENV_PATH = DATA_DIR / ".env"
 UI_SETTINGS_PATH = DATA_DIR / "ui_settings.json"
 HISTORY_PATH = DATA_DIR / "history.json"
 LOG_PATH = DATA_DIR / "voice_input.log"
+_data_lock = RLock()
+_retention_write_blocked = False
 
 DEFAULT_ENV_TEMPLATE = """# 在 https://aistudio.google.com/apikey 免费获取 Gemini API Key
 GEMINI_API_KEY=
@@ -67,6 +74,7 @@ DEFAULT_UI_SETTINGS = {
     "auto_grow": True,
     "anchor_cx": None,
     "anchor_bottom": None,
+    **DEFAULT_RETENTION,
 }
 
 
@@ -106,15 +114,23 @@ def load_config() -> dict:
     }
 
 
-def load_ui_settings() -> dict:
-    data = dict(DEFAULT_UI_SETTINGS)
-    if UI_SETTINGS_PATH.exists():
-        try:
-            loaded = json.loads(UI_SETTINGS_PATH.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                data.update(loaded)
-        except Exception:
-            pass
+def _read_ui():
+    try:
+        raw = UI_SETTINGS_PATH.read_bytes()
+    except FileNotFoundError:
+        return {}, None
+    try:
+        loaded = json.loads(raw)
+        if not isinstance(loaded, dict):
+            raise ValueError
+        retention_values(loaded)
+    except (UnicodeError, ValueError) as exc:
+        raise OSError("invalid UI settings file") from exc
+    return loaded, raw
+
+
+def _clean_ui(loaded):
+    data = dict(DEFAULT_UI_SETTINGS, **loaded)
     data["theme"] = str(data.get("theme", "A")).upper()
     if data["theme"] not in ("A", "B", "C", "D"):
         data["theme"] = "A"
@@ -130,59 +146,94 @@ def load_ui_settings() -> dict:
     return data
 
 
-def save_ui_settings(settings: dict) -> None:
-    # Preserve saved drag coordinates unless explicitly passed or cleared
-    existing = load_ui_settings()
-    clean = {
-        "theme": settings.get("theme", existing["theme"]),
-        "width": int(settings.get("width", existing["width"])),
-        "height": int(settings.get("height", existing["height"])),
-        "expanded_height": int(settings.get("expanded_height", existing["expanded_height"])),
-        "font_size": int(settings.get("font_size", existing["font_size"])),
-        "default_expanded": bool(settings.get("default_expanded", existing["default_expanded"])),
-        "auto_grow": bool(settings.get("auto_grow", existing.get("auto_grow", True))),
-        "anchor_cx": settings["anchor_cx"] if "anchor_cx" in settings else existing.get("anchor_cx"),
-        "anchor_bottom": settings["anchor_bottom"] if "anchor_bottom" in settings else existing.get("anchor_bottom"),
-    }
-    UI_SETTINGS_PATH.write_text(
-        json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+def load_ui_settings() -> dict:
+    with _data_lock:
+        try:
+            return _clean_ui(_read_ui()[0])
+        except (OSError, ValueError, TypeError, OverflowError):
+            # Keep the overlay usable. Mutations use the strict reader.
+            return dict(DEFAULT_UI_SETTINGS)
+
+
+def save_ui_settings(settings: dict, retention=None):
+    """Persist UI settings and optionally apply a validated retention patch."""
+    global _retention_write_blocked
+    with _data_lock:
+        old, old_bytes = _read_ui()
+        merged = dict(old)
+        merged.update({key: settings[key] for key in DEFAULT_UI_SETTINGS
+                       if key not in DEFAULT_RETENTION and key in settings})
+        policy = retention_values(retention or {}, retention_values(old))
+        merged.update(policy)
+        clean = _clean_ui(merged)
+        config_bytes = encode_json(clean)
+        if retention is None:
+            atomic_write(UI_SETTINGS_PATH, config_bytes)
+            return clean, None
+
+        items, old_size = read_history(HISTORY_PATH)
+        kept, history_bytes = prune(items, policy, datetime.date.today())
+        mb = policy["history_max_mb"]
+        if len(kept) == len(items) and (not mb or old_size <= mb * BYTES_PER_MB):
+            atomic_write(UI_SETTINGS_PATH, config_bytes)
+            _retention_write_blocked = False
+            return clean, history_stats(kept, old_size, policy)
+
+        staged = stage_bytes(HISTORY_PATH, history_bytes)
+        rollback = None
+        try:
+            if old_bytes is not None:
+                rollback = stage_bytes(UI_SETTINGS_PATH, old_bytes)
+            # Commit config first. A failed config write cannot delete history.
+            atomic_write(UI_SETTINGS_PATH, config_bytes)
+            try:
+                os.replace(staged, HISTORY_PATH)
+            except OSError:
+                try:
+                    if rollback is None:
+                        UI_SETTINGS_PATH.unlink(missing_ok=True)
+                    else:
+                        os.replace(rollback, UI_SETTINGS_PATH)
+                except OSError:
+                    # Keep subsequent appends non-destructive until a successful policy save.
+                    _retention_write_blocked = True
+                raise
+        finally:
+            staged.unlink(missing_ok=True)
+            if rollback is not None:
+                rollback.unlink(missing_ok=True)
+        _retention_write_blocked = False
+        return clean, history_stats(kept, len(history_bytes), policy)
 
 
 def save_overlay_position(anchor_cx: int, anchor_bottom: int) -> None:
-    cur = load_ui_settings()
-    cur["anchor_cx"] = int(anchor_cx)
-    cur["anchor_bottom"] = int(anchor_bottom)
-    save_ui_settings(cur)
+    save_ui_settings({"anchor_cx": int(anchor_cx), "anchor_bottom": int(anchor_bottom)})
 
 
 def load_history() -> list[dict]:
-    if not HISTORY_PATH.exists():
-        return []
-    try:
-        data = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
+    with _data_lock:
+        return read_history(HISTORY_PATH)[0]
+
+
+def history_snapshot():
+    with _data_lock:
+        policy = retention_values(_read_ui()[0])
+        items, size = read_history(HISTORY_PATH)
+        return items, size, policy
 
 
 def append_history(text: str, model: str, elapsed: float) -> None:
-    items = load_history()
-    now = datetime.datetime.now()
-    items.insert(
-        0,
-        {
-            "time": now.strftime("%H:%M:%S"),
-            "date": now.strftime("%Y-%m-%d"),
-            "model": model,
-            "elapsed": round(elapsed, 2),
-            "text": text,
-        },
-    )
-    items = items[:20]
-    HISTORY_PATH.write_text(
-        json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    with _data_lock:
+        policy = retention_values(_read_ui()[0])
+        items, _ = read_history(HISTORY_PATH)
+        now = datetime.datetime.now()
+        items.insert(0, new_item(text, model, elapsed, now))
+        items.sort(key=lambda item: item["timestamp"], reverse=True)
+        if _retention_write_blocked:
+            raw = encode_json(items)
+        else:
+            _, raw = prune(items, policy, now.date())
+        atomic_write(HISTORY_PATH, raw)
 
 
 def get_today_usage_count() -> int:

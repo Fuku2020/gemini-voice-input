@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fuku2020/gemini-voice-input/releases/latest"><strong>下载 Windows 绿色版</strong></a> &nbsp;·&nbsp; <a href="https://aistudio.google.com/apikey">免费获取 Gemini API Key</a> &nbsp;·&nbsp; <a href="#快速开始">快速开始</a> &nbsp;·&nbsp; <a href="#每日-1300-次免费三级兜底">免费额度链路</a> &nbsp;·&nbsp; <a href="#隐私本机数据与更新">隐私与更新</a>
+  <a href="https://github.com/Fuku2020/gemini-voice-input/releases/latest"><strong>下载 Windows 绿色版</strong></a> &nbsp;·&nbsp; <a href="#获取免费-api-key">免费 API Key 教程</a> &nbsp;·&nbsp; <a href="#快速开始">快速开始</a> &nbsp;·&nbsp; <a href="#每日-1300-次免费三级兜底">免费额度链路</a> &nbsp;·&nbsp; <a href="#关于作者与联系">关于与联系</a>
 </p>
 
 ---
@@ -45,6 +45,38 @@ cd gemini-voice-input
 
 ---
 
+## 获取免费 API Key
+
+云端实时识别使用 Google AI Studio 免费层即可直接跑满每日 1,300 次额度，无需绑定付费卡。你可以自己 1 分钟领完，也可以把现成提示词发给任意 AI 助手带你配好。
+
+### 方式 A：自己动手（1 分钟）
+
+1. 打开 [Google AI Studio API Key 页面](https://aistudio.google.com/apikey) 并登录你的 Google 账号。
+2. 点击页面上的 **Create API key** 生成新密钥并复制（形如 `AIza...`）。
+3. 右键 Windows 右下角托盘图标打开 **设置中心 → 引擎与高级**，粘贴到「Google AI Studio API Key」框中并点击 **保存并立即生效**，即可切到任意输入框按 `Alt+E` 开说。
+
+### 方式 B：懒人神器（一键复制发给你的 AI 助手带你配）
+
+如果你不熟悉申请 API Key 或本地网络代理配置，直接点击下方代码块右上角的 **复制** 按钮，发给你常用的 AI 助手（豆包、ChatGPT、Claude、Cursor 等），让它一步步陪你完成：
+
+```text
+我正在首次配置 Windows 开源语音输入法 Gemini Voice Input
+（https://github.com/Fuku2020/gemini-voice-input）。
+请用通俗易懂的大白话，一步一步带我完成以下 4 件事
+（每次只给 1 个简短步骤，等我回复结果后再给下一步）：
+
+1. 打开 Google AI Studio（https://aistudio.google.com/apikey）
+   免费创建 Gemini API Key，并确认免费层可用；
+2. 把 API Key 填进托盘「设置中心 → 引擎与高级」并点击保存；
+3. 若打不开网页或按 Alt+E 提示网络连不上，帮我排查本机代理端口，
+   并教我把 HTTPS_PROXY 填进程序同目录的 .env 文件；
+4. 指导我打开记事本按 Alt+E 说一句话、按 Enter 上屏验收。
+
+现在请先给我第 1 步的操作指引。
+```
+
+---
+
 ## 每日 1,300 次免费三级兜底
 
 基于 Google AI Studio 免费层每日额度，程序内置三级自动轮换与两段式智能冷却策略，日常高频语音输入无需手动切换模型：
@@ -69,7 +101,8 @@ cd gemini-voice-input
 
 - **实时交互预览舞台**：在浅色、深色、壁纸三种背景下实时预览单行/展开态，微调胶囊宽度、高度、展开高度与字号，并支持桌面真机试看。
 - **图形化自定义快捷键**：点击录入任意组合键（如 `Alt+E`、`Ctrl+Shift+Space` 或单键 `F9`），无需手动改配置文件。
-- **防丢字保护**：自动保留最近 **20 条**转写记录，支持关键词搜索与一键复制；上屏完成后自动恢复原剪贴板内容，不覆盖你原本复制的文本。
+- **防丢字历史时间轴（默认 1,000 条）**：升级为按日期分组的完整转写历史时间轴，支持关键词全文检索、按单日快选与**精确到每分钟的时间段筛选**，一键复制随时找回；上屏后自动恢复原剪贴板，不覆盖你原本复制的内容。
+- **自定义存储与留存策略**：在历史页顶部可随时展开留存面板，查看实时条数与文件体积，按需自由调节最长保存天数（默认 365 天）、最多保存条数（默认 1,000 条）和最大文件大小（默认 20 MB），三项均支持设为不限。
 
 <p align="center">
   <img src="./assets/readme/showcase-engine.png" width="100%" alt="Gemini Voice Input 引擎与高级界面：今日 1,300 次免费额度监控与重置倒计时、三种识别模式切换及按需本地离线模型安装">
@@ -89,14 +122,14 @@ cd gemini-voice-input
 | 确认并立即上屏 | `Enter` 或点击胶囊 `✓` | 自动粘贴到当前光标处，并恢复原剪贴板 |
 | 取消本次录音 | `Esc` 或点击胶囊 `✕` | 立即隐藏胶囊，不写入任何文字 |
 | 展开 / 收起全文 | 双击胶囊或点击展开箭头 | 文字增多时默认自动向上换行长高 |
-| 找回漏贴文字 | 托盘 → 设置中心 → 最近转写 | 自动保存最近 20 条记录，一键复制 |
+| 检索历史转写 | 托盘 → 设置中心 → 最近转写 | 默认保存 1,000 条，支持按天/精确到分钟筛选、自定义留存上限与一键复制 |
 | 开机自启 | 设置中心开关 | 使用当前 Windows 用户启动文件夹，随时可关 |
 
 ---
 
 ## 隐私、本机数据与更新
 
-- **本地数据存储**：API Key（`.env`）、悬浮窗外观、最近 20 条转写历史、配额统计与按需下载的离线模型（`local_models`）均仅保存在本机程序目录，不上传至任何第三方服务器。
+- **本地数据存储**：API Key（`.env`）、悬浮窗外观、转写历史时间轴（默认留存 1,000 条 / 365 天 / 20 MB，可自定义或设为不限）、配额统计与按需下载的离线模型（`local_models`）均仅保存在本机程序目录，不上传至任何第三方服务器。
 - **云端与离线边界**：云端模式仅向 Google 发送转写所需的音频与身份验证信息（用量与规则以 Google AI Studio 当前政策为准）；若希望音频完全留在本机，切至**纯本地离线模式**即可。
 - **软件更新说明**：检查更新默认关闭。如需开启应用内检查与升级，可在程序旁的 `.env` 中配置 `UPDATE_REPO=Fuku2020/gemini-voice-input`（或通过 `UPDATE_FEED_URL` 指定 HTTPS 清单）。绿色版仅安装通过 SHA-256 校验的完整包，且在启动验证失败时自动回滚至旧版。
 
@@ -113,10 +146,12 @@ cd gemini-voice-input
 
 ## 关于作者与联系
 
-本项目由 **深算AI · 远山** 开发与维护。如在使用中遇到问题、有功能建议或希望交流技术，欢迎通过 Issue 或微信联系：
-
-- 联系微信：`_yshan001`
-- 相关产品：[DeepSuan API](https://api.yuanshancrm.asia) · [DeepSuan Quant](https://eaquant.io)
+<table>
+  <tr>
+    <td width="72" align="center" valign="middle"><img src="./assets/shensuan_logo.png" width="48" alt="深算AI 官方 Logo"></td>
+    <td><strong>深算AI · 远山</strong> 开发与维护 · 问题反馈与技术交流欢迎通过 Issue 或微信联系<br>联系微信：<code>_yshan001</code> &nbsp;·&nbsp; 相关产品：<a href="https://api.yuanshancrm.asia">DeepSuan API</a> · <a href="https://eaquant.io">DeepSuan Quant</a></td>
+  </tr>
+</table>
 
 <p>
   <img src="./assets/wechat_yuanshan.jpg" width="196" alt="远山联系微信 _yshan001 二维码">

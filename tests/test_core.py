@@ -18,7 +18,7 @@ from instance import Instance
 from launchers import launch_command
 from paths import DATA_DIR, RESOURCE_DIR, resolve_dirs
 from updater import Release, SemVer, UpdateError, UpdateManager, _safe_notes, _url, load_release
-from version import DEFAULT_GITHUB_REPO, update_settings
+from version import DEFAULT_GITHUB_REPO, VERSION, update_settings
 from web_settings import WebSettingsServer
 
 
@@ -58,7 +58,7 @@ class VerTests(unittest.TestCase):
             meta.update(version="1.1.0", asset_url="", notes="更新说明")
             del meta["release_notes"]
             meta["download_url"] = "https://update.example/test.zip"
-            self.assertEqual(load_release("", "https://update.example/version.json").notes, "更新说明")
+            self.assertEqual(load_release("", "https://update.example/version.json", "1.0.0").notes, "更新说明")
 
     def test_custom_origin_and_digest(self):
         with patch("updater._json", return_value={"version": "2.0.0", "asset_url": "https://else.example/file.zip"}):
@@ -86,7 +86,7 @@ class VerTests(unittest.TestCase):
         latest = {"tag_name": "v1.1.0", "body": "Release notes", "assets": []}
         with patch.dict(os.environ, {}, clear=True), patch("updater._json", return_value=latest) as get:
             repo, feed = update_settings()
-            release = load_release(repo, feed)
+            release = load_release(repo, feed, "1.0.0")
             self.assertEqual(repo, "Fuku2020/gemini-voice-input")
             self.assertEqual(get.call_args.args[0], "https://api.github.com/repos/Fuku2020/gemini-voice-input/releases/latest")
             self.assertEqual(release.version, "1.1.0")
@@ -187,7 +187,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.request("/api/version", authorized=False)[0], 403)
         status, value = self.request("/api/version")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(value)["version"], "1.0.0")
+        self.assertEqual(json.loads(value)["version"], VERSION)
         self.assertNotIn(self.server.token.encode(), value)
 
     def test_wechat_image_route_is_exact_and_read_only(self):
