@@ -8,22 +8,33 @@ from paths import DATA_DIR, FROZEN, RESOURCE_DIR
 def verify_bundle():
     if not FROZEN or DATA_DIR == RESOURCE_DIR:
         return 2
-    import av
-    import ctranslate2
-    import faster_whisper
     import numpy
-    import onnxruntime
     import sounddevice
     from google import genai
     from PIL import Image
+    from local_asr import LocalASRManager
 
     ZoneInfo("America/Los_Angeles")
     with Image.open(RESOURCE_DIR / "voice_input.ico") as image:
         image.load()
     if not (RESOURCE_DIR / "settings_ui.html").is_file():
         return 3
+    if not (RESOURCE_DIR / "assets" / "wechat_yuanshan.jpg").is_file():
+        return 3
     if not hasattr(sounddevice, "InputStream") or not hasattr(genai, "Client"):
         return 4
+    local_asr = LocalASRManager()
+    status = local_asr.get_status()
+    if status["supported"] or not status["message"] or status["ready_models"]:
+        return 6
+    if local_asr.start_download_async()[0]:
+        return 7
+    try:
+        local_asr.transcribe_pcm(b"")
+    except RuntimeError:
+        pass
+    else:
+        return 8
     with tempfile.TemporaryFile(dir=DATA_DIR) as file:
         file.write(b"synthetic")
         file.seek(0)

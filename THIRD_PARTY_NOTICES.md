@@ -1,103 +1,55 @@
 # Third party notices
 
-This file records the components used by Gemini Voice Input and the sources from
-which their notices and license texts can be obtained. Versions and metadata are
-checked from the build environment when a release is packaged. A dependency may
-be absent from a minimal source checkout and is then marked as optional.
+This notice records dependency information relevant to the application and the
+packaged build. It describes the components and files inspected for this build
+and does not make a general guarantee about every license or redistribution
+obligation.
 
-## Runtime and optional dependencies
+## Core dependencies in the green package
 
 | Component | License | Copyright / source |
 | --- | --- | --- |
 | google-genai | Apache License 2.0 | Google. https://github.com/googleapis/python-genai |
 | sounddevice | MIT | Matthias Geier and contributors. https://github.com/spatialaudio/python-sounddevice |
 | PortAudio (native library used by sounddevice) | PortAudio license, MIT style | PortAudio contributors. https://www.portaudio.com |
-| numpy | BSD 3-Clause | NumPy developers. https://github.com/numpy/numpy |
-| Pillow | HPND (Historical Permission Notice and Disclaimer) | Contributors to Pillow. https://github.com/python-pillow/Pillow |
+| numpy | BSD 3-Clause | NumPy developers. https://numpy.org/ |
+| Pillow | HPND (Historical Permission Notice and Disclaimer) | Contributors to Pillow. https://python-pillow.org/ |
 | pystray | LGPL 3.0 or later | Moses Palmer and contributors. https://github.com/moses-palmer/pystray |
 | pyperclip | BSD 3-Clause | Al Sweigart and contributors. https://github.com/asweigart/pyperclip |
 | python-dotenv | BSD 3-Clause | Saurabh Kumar and contributors. https://github.com/theskumar/python-dotenv |
 | tzdata | Apache License 2.0 | Python Software Foundation and IANA contributors. https://github.com/python/tzdata |
-| faster-whisper (local ASR feature optional, included in green build) | MIT | SYSTRAN. https://github.com/SYSTRAN/faster-whisper |
-| CTranslate2 (native library in the green package) | MIT | SYSTRAN and OpenNMT Authors. https://github.com/OpenNMT/CTranslate2 |
-| PyAV (native library in the green package) | BSD 3-Clause | PyAV contributors. https://github.com/PyAV-Org/PyAV |
+
+The core green package provides cloud recognition and application updates. The
+PyInstaller spec excludes the optional offline recognition stack. The audited
+build is expected to contain no FFmpeg, x264, x265, CTranslate2, or cuDNN files.
+
+## Optional offline components in source installs
+
+Source installs can optionally install `faster-whisper`, which uses CTranslate2
+and PyAV and their associated native dependencies. These components are not
+required by `requirements.txt` or `requirements-build.txt` and are excluded
+from the green package. Their license texts are included below as references
+for source users who choose to install them. This project does not provide a
+general license clearance for third-party binaries or optional components.
 
 The application icon (`voice_input.ico`) is a project asset drawn or generated
-for this project. It is not copied from a third party icon set.
+for this project. It is not copied from a third-party icon set.
 
-## Official green build dependency scope
+## Green build scope and audit limits
 
-The official `.github/workflows/release.yml` installs `requirements-build.txt`
-and builds with `gemini-voice-input.spec`. That requirements file includes
-`faster-whisper>=1.1,<2`, which depends on `CTranslate2>=4,<5` and `av>=11`.
-The spec also explicitly collects dynamic libraries from both `ctranslate2`
-and `av`, and includes `faster_whisper`, `av`, and `onnxruntime` as hidden
-imports. `sounddevice>=0.4.6` is in the base requirements and its PyInstaller
-hook collects the PortAudio binaries. These are present in the standard green
-package even when the user does not enable local ASR.
+The release workflow installs `requirements-build.txt` and builds with
+`gemini-voice-input.spec`. The build requirement file contains only
+`-r requirements.txt` and `pyinstaller>=6.12,<7`. The spec excludes
+`faster_whisper`, `ctranslate2`, `av`, `onnxruntime`, `huggingface_hub`,
+`tokenizers`, `av.libs`, and `hf_xet`, and does not collect the native libraries
+from CTranslate2 or PyAV. `sounddevice` and its PortAudio runtime remain part of
+the core audio input path.
 
-The workflow does not use a lock file or a constraints file, so those ranges
-describe the repeatable requirement bounds, not fixed CI versions. In the
-local build environment inspected for this notice, the installed versions
-were sounddevice 0.5.6 (PortAudio V19.7.0-devel, revision unknown),
-faster-whisper 1.2.1, CTranslate2 4.9.4, and PyAV 19.1.0. The bundled FFmpeg
-library versions reported by PyAV were libavutil
-61.19.100, libavcodec 63.24.100, libavformat 63.16.100, libavdevice 63.5.100,
-libavfilter 12.8.100, libswscale 10.5.100, and libswresample 7.6.100. Recheck
-versions and native files for each release artifact.
-
-## FFmpeg and native bundle review
-
-The standard green package produced for this audit includes PyAV 19.1.0,
-CTranslate2 4.9.4, faster-whisper 1.2.1, six PortAudio DLL variants
-(`libportaudio32bit.dll`, `libportaudio64bit.dll`, `libportaudioarm64.dll`
-and their three `-asio.dll` variants), FFmpeg shared libraries, `libx264` and
-`libx265`, `ctranslate2.dll`,
-`cudnn64_9.dll`, and `libiomp5md.dll`. The build contains 136 DLL files
-(446,092,624 bytes before ZIP compression). The PyAV runtime exposes the
-`libx264` and `libx265` encoders, and its FFmpeg configuration reports
-`--enable-version3`, `--enable-libx264`, and `--enable-libx265` but omits
-`--enable-gpl`. Treat this as an unresolved GPL redistribution issue until the
-wheel's build provenance and license mode are reconciled. FFmpeg terms can be
-LGPL or GPL depending on build options and codec libraries. The green package
-must not be described as LGPL-only based on the current evidence.
-
-`scripts/package_release.py` copies license files found in Python distribution
-metadata. The PyAV distribution supplies PyAV's BSD license, while the wheel
-does not identify the exact FFmpeg, x264, or x265 source revisions or provide
-their corresponding source and build scripts. This notice includes the
-upstream FFmpeg LGPL/GPL and x264/x265 GPL license texts, but the wheel does not
-provide exact per-binary copyright attribution for the codec DLLs. The
-CTranslate2 wheel declares MIT in metadata but supplies no license file, so its
-upstream MIT text is reproduced below. The package also includes
-`cudnn64_9.dll` and `libiomp5md.dll` from the CTranslate2 wheel, but the wheel
-metadata does not identify their exact vendor versions or provide their
-licenses. Confirm NVIDIA cuDNN redistribution terms at
-https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/
-and identify the Intel OpenMP binary's license and notice from its supplier at
-https://www.intel.com/content/www/us/en/developer/articles/license/end-user-license-agreement.html
-before release. The PortAudio DLLs come from the sounddevice wheel; the
-sounddevice MIT license and upstream PortAudio license text are included below.
-The wheel includes three ASIO variants but gives no ASIO SDK version or license
-notice. Confirm those rights with the upstream ASIO SDK source at
-https://www.steinberg.net/developers/ before release.
-
-These are actual components of this machine's standard green package, even
-though local ASR is a user-selectable feature. If a user separately installs
-additional local ASR or media components, any binaries and notices supplied by
-that installer are outside this ZIP and remain governed by its distributor.
-
-The isolated PyInstaller build passed the non-interactive `--verify-bundle`
-probe, and its output was inspected for the native files listed above. The ZIP
-includes the project `LICENSE` and this notice at its root. The FFmpeg
-corresponding source and build scripts, the NVIDIA/Intel binary provenance and
-licenses, and the exact ASIO notice remain release audit items. In particular,
-the FFmpeg binary configuration evidence is inconsistent and must be resolved
-before first publication. Upstream source references are FFmpeg at
-https://github.com/FFmpeg/FFmpeg, x264 at
-https://code.videolan.org/videolan/x264, and x265 at
-https://github.com/videolan/x265. These project pages do not identify the
-precise source revisions used for the wheel DLLs.
+The package audit checks the actual ZIP members and PyInstaller archive for
+named offline components and user data paths. Findings describe that inspected
+artifact only. Transitive dependency versions and license terms can vary with
+the build environment, so each built package needs its own component and notice
+review.
 
 ## License text handling
 

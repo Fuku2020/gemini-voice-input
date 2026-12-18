@@ -112,6 +112,8 @@ class GeminiVoiceInputApp:
             on_confirm=self.confirm_recording,
         )
         self.local_asr = LocalASRManager()
+        self._apply_local_asr_support()
+        self.state = self._idle_state()
         self.updates = UpdateManager(self._handoff_update)
         self.web_settings = WebSettingsServer(
             on_apply=self._on_apply_settings,
@@ -166,8 +168,14 @@ class GeminiVoiceInputApp:
     def _idle_state(self) -> str:
         return "ready" if self.cfg["api_key"] or self.cfg["preferred_mode"] == "local" else "no_key"
 
+    def _apply_local_asr_support(self) -> None:
+        if not self.local_asr.is_supported():
+            self.cfg["preferred_mode"] = "live"
+            self.cfg["local_fallback_enabled"] = False
+
     def reload_config(self) -> None:
         self.cfg = load_config()
+        self._apply_local_asr_support()
         self.transcriber = self._build_transcriber()
         if self.state not in {"recording", "processing"}:
             self._set_state(self._idle_state())

@@ -24,11 +24,11 @@
 
 ### 方式一：Windows 绿色免安装版（推荐）
 
-适合不想折腾环境的用户，解压即用：
+适合不想折腾环境的用户，解压即用：绿色免安装版使用云端实时识别，无需下载离线模型。
 
 1. 前往 [Releases 最新版本](https://github.com/Fuku2020/gemini-voice-input/releases/latest) 下载 `GeminiVoiceInput-win64-v*.zip`（可选使用同页 SHA-256 校验值核对完整性）。
 2. 将整个压缩包解压到有写入权限的文件夹，保留目录内的 `_internal`、`distribution.json` 和许可证文件，双击运行 **`GeminiVoiceInput.exe`**。
-3. 右键系统托盘图标进入 **设置中心 → 引擎与高级**，填入从 [Google AI Studio](https://aistudio.google.com/apikey) 免费申请的 API Key（或直接按需下载离线模型，无需 Key 即可使用）。
+3. 右键系统托盘图标进入 **设置中心 → 引擎与高级**，填入从 [Google AI Studio](https://aistudio.google.com/apikey) 免费申请的 API Key。
 4. 切换到任意输入框，按下 `Alt+E` 开口说话，按 `Enter` 完成上屏。
 
 ### 方式二：从源码运行
@@ -55,7 +55,7 @@ cd gemini-voice-input
 
 - **实时流式识别 + 动态纠错**：首选 `gemini-transcribe-live-1`（300 次/天），边说边出字并根据后续语义实时修正前文同音词与标点。
 - **两段式限流保护**：某模型首次触发 429 限流时先短冷却再自动尝试回切主力；再次触发则当日自动切往下一梯队（`3.5 Flash-Lite` 500 次/天 → `3.1 Flash-Lite` 500 次/天），整天不断线。
-- **按需启用本地离线（默认 0 MB）**：默认不附带、不下载任何离线权重，保持程序极简轻量；如需断网兜底或纯本地识别，可在设置中心一键下载 **Faster-Whisper**（Base ~145 MB / Small ~480 MB）。
+- **按需启用本地离线（默认 0 MB）**：默认不附带、不下载任何离线权重，保持程序极简轻量；如需断网兜底或纯本地识别，可在设置中心一键下载 **Faster-Whisper**（Base ~145 MB / Small ~480 MB）。本地离线兜底可在源码版中一键安装，保持源码用户的离线能力。
 
 ---
 

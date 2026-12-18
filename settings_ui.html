@@ -1401,6 +1401,21 @@ function renderLocalStatus() {
   const stEl = document.getElementById("localStatusText");
   const progEl = document.getElementById("localProgressText");
   const btn = document.getElementById("btnDownloadLocal");
+  const fallbackToggle = document.getElementById("chkLocalFallback");
+  const modelSelect = document.getElementById("selLocalModel");
+  if (la.supported === false) {
+    if (localPollTimer) { clearInterval(localPollTimer); localPollTimer = null; }
+    fallbackToggle.checked = false;
+    fallbackToggle.disabled = true;
+    modelSelect.disabled = true;
+    btn.disabled = true;
+    btn.textContent = "绿色版使用云端实时识别";
+    stEl.textContent = la.message || "绿色版使用云端实时识别；源码版可一键安装离线引擎作为兜底。";
+    progEl.style.display = "none";
+    return;
+  }
+  fallbackToggle.disabled = false;
+  modelSelect.disabled = false;
   const sel = state.local_asr_model || "base";
   const readySet = new Set(la.ready_models || []);
   const isReady = la.pkg_installed && readySet.has(sel);
@@ -1549,6 +1564,7 @@ document.getElementById("btnDeskPreview").onclick = async () => {
 
 document.querySelectorAll(".radio-card").forEach(c => {
   c.onclick = () => {
+    if (c.dataset.mode === "local" && state.local_asr?.supported === false) return;
     state.preferred_mode = c.dataset.mode;
     syncControlsFromState();
   };

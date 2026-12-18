@@ -46,6 +46,14 @@ class LocalASRManager:
         self._loaded_model_name: Optional[str] = None
         self._loaded_model = None
 
+    def is_supported(self) -> bool:
+        """Whether this runtime can install and use the optional offline engine."""
+        return not FROZEN
+
+    @staticmethod
+    def _unsupported_message() -> str:
+        return "绿色版使用云端实时识别；源码版可一键安装离线引擎并作为兜底。"
+
     def _is_pkg_installed(self) -> bool:
         try:
             import faster_whisper  # noqa: F401
@@ -71,14 +79,18 @@ class LocalASRManager:
     def get_status(self, selected_model: str = "base") -> dict:
         if selected_model not in AVAILABLE_LOCAL_MODELS:
             selected_model = "base"
-        pkg_ok = self._is_pkg_installed()
-        ready_models = [
-            m for m in AVAILABLE_LOCAL_MODELS if self.is_model_downloaded(m)
-        ]
+        supported = self.is_supported()
+        pkg_ok = supported and self._is_pkg_installed()
+        ready_models = (
+            [m for m in AVAILABLE_LOCAL_MODELS if self.is_model_downloaded(m)]
+            if supported else []
+        )
         return {
+            "supported": supported,
+            "message": "" if supported else self._unsupported_message(),
             "pkg_installed": pkg_ok,
             "selected_model": selected_model,
-            "model_ready": pkg_ok and self.is_model_downloaded(selected_model),
+            "model_ready": supported and pkg_ok and self.is_model_downloaded(selected_model),
             "ready_models": ready_models,
             "downloading": self._downloading,
             "progress_msg": self._progress_msg,
@@ -87,6 +99,8 @@ class LocalASRManager:
         }
 
     def start_download_async(self, model_name: str = "base") -> tuple[bool, str]:
+        if not self.is_supported():
+            return False, self._unsupported_message()
         if model_name not in AVAILABLE_LOCAL_MODELS:
             return False, f"不支持的本地模型：{model_name}"
         with self._lock:
@@ -103,6 +117,8 @@ class LocalASRManager:
 
     def _download_worker(self, model_name: str) -> None:
         try:
+            if not self.is_supported():
+                raise RuntimeError("offline_engine_unsupported")
             if not self._is_pkg_installed():
                 if FROZEN:
                     raise RuntimeError("offline_engine_missing")
@@ -141,6 +157,8 @@ class LocalASRManager:
                 self._downloading = False
 
     def transcribe_pcm(self, pcm_bytes: bytes, model_name: str = "base") -> str:
+        if not self.is_supported():
+            raise RuntimeError(self._unsupported_message())
         if not self._is_pkg_installed() or not self.is_model_downloaded(model_name):
             raise RuntimeError("本地离线模型尚未下载，请先在设置中心「引擎与高级」中下载")
 

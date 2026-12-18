@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 import sys
 
-from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import collect_submodules
 
 if sys.platform != "win32" or struct.calcsize("P") != 8:
     raise SystemExit("Build with 64-bit Python on Windows.")
@@ -12,15 +12,15 @@ root = Path(SPECPATH)
 a = Analysis(
     [str(root / "app.py")],
     pathex=[str(root)],
-    binaries=collect_dynamic_libs("ctranslate2") + collect_dynamic_libs("av"),
+    binaries=[],
     datas=[(str(root / name), ".") for name in
            ("settings_ui.html", "voice_input.ico", "portable_replace.ps1")]
           + [(str(root / "assets" / "wechat_yuanshan.jpg"), "assets")],
-    hiddenimports=["pystray._win32", "faster_whisper", "av", "onnxruntime", "hf_xet",
-                   "anyio._backends._asyncio"] +
+    hiddenimports=["pystray._win32", "anyio._backends._asyncio"] +
                    collect_submodules("tzdata", filter=lambda name: ".tests" not in name),
     excludes=["pytest", "unittest", "IPython", "matplotlib", "scipy", "pandas",
-              "torch", "tensorflow", "tkinter.test"],
+              "torch", "tensorflow", "tkinter.test", "faster_whisper", "ctranslate2",
+              "av", "onnxruntime", "huggingface_hub", "tokenizers", "av.libs", "hf_xet"],
     noarchive=False,
 )
 a.datas = [entry for entry in a.datas if

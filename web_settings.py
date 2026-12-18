@@ -159,6 +159,10 @@ class WebSettingsServer:
                 if parsed.path == "/api/state":
                     cfg = load_config()
                     ui = load_ui_settings()
+                    local_status = outer.local_asr.get_status(cfg["local_asr_model"])
+                    if not local_status.get("supported", True):
+                        cfg["preferred_mode"] = "live"
+                        cfg["local_fallback_enabled"] = False
                     self._send_json(
                         {
                             "ui": ui,
@@ -174,7 +178,7 @@ class WebSettingsServer:
                             "history": load_history(),
                             "quota": outer.get_quota(),
                             "local_fallback_enabled": cfg["local_fallback_enabled"],
-                            "local_asr": outer.local_asr.get_status(cfg["local_asr_model"]),
+                            "local_asr": local_status,
                         }
                     )
                     return
@@ -240,9 +244,13 @@ class WebSettingsServer:
                     save_enable_sound(bool(body.get("enable_sound", False)))
                     save_enter_to_confirm(bool(body.get("enter_to_confirm", True)))
                     save_restore_clipboard(bool(body.get("restore_clipboard", True)))
-                    save_preferred_mode(str(body.get("preferred_mode", "live")))
+                    local_supported = outer.local_asr.is_supported()
+                    preferred_mode = str(body.get("preferred_mode", "live"))
+                    if not local_supported and preferred_mode == "local":
+                        preferred_mode = "live"
+                    save_preferred_mode(preferred_mode)
                     save_local_fallback(
-                        bool(body.get("local_fallback_enabled", False)),
+                        local_supported and bool(body.get("local_fallback_enabled", False)),
                         str(body.get("local_asr_model", "base")),
                     )
                     key_val = str(body.get("api_key", "")).strip()
@@ -269,6 +277,9 @@ class WebSettingsServer:
 
                 if parsed.path == "/api/local_download":
                     m = str(body.get("model", "base")).strip().lower()
+                    if not outer.local_asr.is_supported():
+                        self._send_json({"ok": False, "message": outer.local_asr.get_status().get("message", "")}, 409)
+                        return
                     save_local_fallback(True, m)
                     ok, msg = outer.local_asr.start_download_async(m)
                     self._send_json({"ok": ok, "message": msg})
