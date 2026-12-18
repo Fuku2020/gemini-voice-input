@@ -1,4 +1,5 @@
 import asyncio
+import concurrent.futures
 import datetime
 import io
 import logging
@@ -9,6 +10,7 @@ import wave
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo
 
+import numpy as np
 from google import genai
 from google.genai import types
 
@@ -46,6 +48,14 @@ def clean_transcript_text(text: str) -> str:
     return s.strip()
 
 
+LONG_AUDIO_CHUNK_THRESHOLD_SEC = 45.0
+LONG_AUDIO_TARGET_CHUNK_SEC = 38.0
+LONG_AUDIO_SEARCH_WINDOW_SEC = 6.0
+DEFAULT_BATCH_TIMEOUT_SEC = 25.0
+DEFAULT_CONNECT_TIMEOUT_SEC = 10.0
+DEFAULT_LIVE_CONNECT_TIMEOUT_SEC = 8.0
+
+
 def pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 16000) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
@@ -56,9 +66,75 @@ def pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 16000) -> bytes:
     return buf.getvalue()
 
 
+def split_pcm_for_batch(
+    pcm_bytes: bytes,
+    sample_rate: int = 16000,
+    threshold_sec: float = LONG_AUDIO_CHUNK_THRESHOLD_SEC,
+    target_chunk_sec: float = LONG_AUDIO_TARGET_CHUNK_SEC,
+    search_window_sec: float = LONG_AUDIO_SEARCH_WINDOW_SEC,
+) -> list[bytes]:
+    """Splits long 16kHz int16 mono PCM audio at low-energy pause valleys so batch requests stay fast."""
+    if not pcm_bytes:
+        return []
+    sample_bytes = 2
+    usable_len = (len(pcm_bytes) // sample_bytes) * sample_bytes
+    if usable_len == 0:
+        return []
+    total_samples = usable_len // sample_bytes
+    threshold_samples = int(threshold_sec * sample_rate)
+    if total_samples <= threshold_samples:
+        return [pcm_bytes[:usable_len]]
+
+    samples = np.frombuffer(pcm_bytes[:usable_len], dtype=np.int16)
+    frame_samples = max(1, int(sample_rate * 0.05))  # 50ms energy window
+    target_samples = max(frame_samples * 2, int(target_chunk_sec * sample_rate))
+    search_samples = int(search_window_sec * sample_rate)
+    min_tail_samples = int(4.0 * sample_rate)
+
+    chunks: list[bytes] = []
+    start = 0
+    while start < total_samples:
+        remaining = total_samples - start
+        if remaining <= threshold_samples:
+            chunks.append(pcm_bytes[start * sample_bytes : total_samples * sample_bytes])
+            break
+
+        ideal_cut = start + target_samples
+        lo = max(start + int(15.0 * sample_rate), ideal_cut - search_samples)
+        hi = min(total_samples - min_tail_samples, ideal_cut + int(2.0 * sample_rate))
+        if hi <= lo + frame_samples:
+            cut = min(total_samples, ideal_cut)
+        else:
+            region = samples[lo:hi].astype(np.float32)
+            n_frames = len(region) // frame_samples
+            if n_frames > 0:
+                framed = region[: n_frames * frame_samples].reshape(n_frames, frame_samples)
+                energies = np.mean(framed * framed, axis=1)
+                best_frame = int(np.argmin(energies))
+                cut = lo + best_frame * frame_samples + frame_samples // 2
+            else:
+                cut = ideal_cut
+
+        chunks.append(pcm_bytes[start * sample_bytes : cut * sample_bytes])
+        start = cut
+
+    return [c for c in chunks if c]
+
+
 def is_rate_limit_error(exc: Exception) -> bool:
     msg = str(exc).upper()
     return "429" in msg or "RESOURCE_EXHAUSTED" in msg or "QUOTA" in msg
+
+
+def is_timeout_error(exc: Exception) -> bool:
+    if isinstance(
+        exc,
+        (TimeoutError, asyncio.TimeoutError, concurrent.futures.TimeoutError),
+    ):
+        return True
+    name = type(exc).__name__.upper()
+    msg = str(exc).upper()
+    return "TIMEOUT" in name or "TIMED OUT" in msg or "DEADLINE_EXCEEDED" in msg
 
 
 _CJK_CHAR = re.compile(_CJK)
@@ -249,35 +325,64 @@ class LiveTranscribeSession:
         api_key: str,
         model: str = "gemini-transcribe-live-1",
         on_text_update: Optional[Callable[[str, str], None]] = None,
+        connect_timeout: float = DEFAULT_LIVE_CONNECT_TIMEOUT_SEC,
     ):
         self.api_key = api_key
         self.model = model
         self.on_text_update = on_text_update
+        self.connect_timeout = connect_timeout
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._audio_queue: Optional[asyncio.Queue] = None
         self._task = None
         self._text = _LiveText()
         self.error: Optional[Exception] = None
         self.connected = False
+        self.started_monotonic: float = 0.0
+        self.last_rx_monotonic: float = 0.0
+        self.rx_count: int = 0
 
     def start(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
         self._audio_queue = asyncio.Queue()
+        self.started_monotonic = time.monotonic()
         self._task = asyncio.run_coroutine_threadsafe(self._run(), loop)
 
     def push_pcm(self, pcm_chunk: bytes) -> None:
         if self._loop and self._audio_queue and not self.error:
-            self._loop.call_soon_threadsafe(self._audio_queue.put_nowait, pcm_chunk)
+            try:
+                self._loop.call_soon_threadsafe(self._audio_queue.put_nowait, pcm_chunk)
+            except RuntimeError:
+                pass
+
+    def is_silently_stalled(
+        self,
+        duration: float,
+        last_voice_monotonic: float,
+        voiced_seconds: float,
+        stale_gap_sec: float = 15.0,
+    ) -> bool:
+        """Detects when Live WebSocket stopped emitting updates while user kept speaking."""
+        if duration < 20.0 or voiced_seconds < 8.0 or self.last_rx_monotonic <= 0.0:
+            return False
+        return (last_voice_monotonic - self.last_rx_monotonic) >= stale_gap_sec
 
     def finish_and_get_text(self, timeout: float = 5.0) -> str:
         if self._loop and self._audio_queue:
-            self._loop.call_soon_threadsafe(self._audio_queue.put_nowait, None)
+            try:
+                self._loop.call_soon_threadsafe(self._audio_queue.put_nowait, None)
+            except RuntimeError:
+                pass
         if self._task:
             try:
                 self._task.result(timeout=timeout)
             except Exception as e:
                 if not self.error:
                     self.error = e
+                if not self._task.done() and self._loop:
+                    try:
+                        self._loop.call_soon_threadsafe(self._task.cancel)
+                    except RuntimeError:
+                        pass
         final, interim = self._text.snapshot()
         return final + interim
 
@@ -292,85 +397,106 @@ class LiveTranscribeSession:
                 mode=types.AudioTranscriptionConfigMode.SMART,
             ),
         )
+        cm = client.aio.live.connect(model=self.model, config=config)
+        session = None
         try:
-            async with client.aio.live.connect(model=self.model, config=config) as session:
-                self.connected = True
-                logger.info("Live session connected: %s (v1beta SMART + interim)", self.model)
+            session = await asyncio.wait_for(cm.__aenter__(), timeout=self.connect_timeout)
+            self.connected = True
+            logger.info("Live session connected: %s (v1beta SMART + interim)", self.model)
 
-                stream_ended = asyncio.Event()
-                last_rx_time = [0.0]
+            stream_ended = asyncio.Event()
+            last_rx_time = [0.0]
 
-                async def sender():
-                    while True:
-                        chunk = await self._audio_queue.get()
-                        if chunk is None:
-                            try:
-                                await session.send_realtime_input(audio_stream_end=True)
-                            except Exception:
-                                pass
-                            last_rx_time[0] = time.monotonic()
-                            stream_ended.set()
-                            break
-                        await session.send_realtime_input(
+            async def sender():
+                while True:
+                    chunk = await self._audio_queue.get()
+                    if chunk is None:
+                        try:
+                            await asyncio.wait_for(
+                                session.send_realtime_input(audio_stream_end=True),
+                                timeout=2.0,
+                            )
+                        except Exception:
+                            pass
+                        last_rx_time[0] = time.monotonic()
+                        stream_ended.set()
+                        break
+                    await asyncio.wait_for(
+                        session.send_realtime_input(
                             audio=types.Blob(
                                 data=chunk,
                                 mime_type="audio/pcm;rate=16000",
                             )
-                        )
+                        ),
+                        timeout=4.0,
+                    )
 
-                async def receiver():
-                    logged_sample = 0
-                    while True:
-                        received = False
-                        # google-genai receive() ends at an interaction boundary,
-                        # even while the same microphone recording continues.
-                        async for response in session.receive():
-                            received = True
-                            sc = getattr(response, "server_content", None)
-                            if not sc or not self._text.update(sc):
-                                continue
-                            last_rx_time[0] = time.monotonic()
-                            final, interim = self._text.snapshot()
-                            if logged_sample < 3:
-                                logged_sample += 1
-                                logger.info("Live RX #%d: interim_len=%d final_len=%d",
-                                            logged_sample, len(interim), len(final))
-                            if self.on_text_update:
-                                try:
-                                    self.on_text_update(final, interim)
-                                except Exception:
-                                    pass
-                        if not received:
-                            return
-                        # Also covers SDK interaction_status=IDLE boundaries.
-                        self._text.new_turn = True
+            async def receiver():
+                logged_sample = 0
+                while True:
+                    received = False
+                    # google-genai receive() ends at an interaction boundary,
+                    # even while the same microphone recording continues.
+                    async for response in session.receive():
+                        received = True
+                        sc = getattr(response, "server_content", None)
+                        if not sc or not self._text.update(sc):
+                            continue
+                        now_rx = time.monotonic()
+                        last_rx_time[0] = now_rx
+                        self.last_rx_monotonic = now_rx
+                        self.rx_count += 1
+                        final, interim = self._text.snapshot()
+                        if logged_sample < 3:
+                            logged_sample += 1
+                            logger.info("Live RX #%d: interim_len=%d final_len=%d",
+                                        logged_sample, len(interim), len(final))
+                        if self.on_text_update:
+                            try:
+                                self.on_text_update(final, interim)
+                            except Exception:
+                                pass
+                    if not received:
+                        return
+                    # Also covers SDK interaction_status=IDLE boundaries.
+                    self._text.new_turn = True
 
-                send_task = asyncio.create_task(sender())
-                recv_task = asyncio.create_task(receiver())
+            send_task = asyncio.create_task(sender())
+            recv_task = asyncio.create_task(receiver())
 
-                try:
-                    done, _ = await asyncio.wait((send_task, recv_task),
-                                                 return_when=asyncio.FIRST_COMPLETED)
-                    for task in done:
-                        task.result()
-                    if not send_task.done():
-                        raise ConnectionError("live receive ended before audio stream")
-                    # Model turn completion can precede the last input event.
-                    deadline = time.monotonic() + 2.0
-                    while not recv_task.done() and time.monotonic() < deadline:
-                        if any(self._text.snapshot()) and time.monotonic() - last_rx_time[0] >= 0.55:
-                            break
-                        await asyncio.sleep(0.05)
-                    if recv_task.done():
-                        recv_task.result()
-                finally:
-                    for task in (send_task, recv_task):
-                        if not task.done():
-                            task.cancel()
-                    await asyncio.gather(send_task, recv_task, return_exceptions=True)
+            try:
+                done, _ = await asyncio.wait((send_task, recv_task),
+                                             return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    task.result()
+                if not send_task.done():
+                    raise ConnectionError("live receive ended before audio stream")
+                # Model turn completion can precede the last input event.
+                deadline = time.monotonic() + 2.5
+                while not recv_task.done() and time.monotonic() < deadline:
+                    if any(self._text.snapshot()) and time.monotonic() - last_rx_time[0] >= 0.55:
+                        break
+                    await asyncio.sleep(0.05)
+                if recv_task.done():
+                    recv_task.result()
+            finally:
+                for task in (send_task, recv_task):
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(send_task, recv_task, return_exceptions=True)
+        except asyncio.CancelledError:
+            if not self.error:
+                self.error = TimeoutError("live session cancelled")
+            raise
         except Exception as e:
             self.error = e
             logger.warning("Live session error (%s): %s", self.model, type(e).__name__)
+        finally:
+            if session is not None:
+                try:
+                    await asyncio.wait_for(cm.__aexit__(None, None, None), timeout=1.5)
+                except Exception:
+                    pass
 
 
 class VoiceTranscriber:
@@ -385,6 +511,8 @@ class VoiceTranscriber:
         live_model: str = "gemini-transcribe-live-1",
         fallback_models: Optional[list[str]] = None,
         short_cooldown_seconds: int = 120,
+        request_timeout_seconds: float = DEFAULT_BATCH_TIMEOUT_SEC,
+        connect_timeout_seconds: float = DEFAULT_CONNECT_TIMEOUT_SEC,
     ):
         self.api_key = api_key
         self.live_model = live_model
@@ -393,6 +521,8 @@ class VoiceTranscriber:
             "gemini-3.1-flash-lite",
         ]
         self.short_cooldown_seconds = short_cooldown_seconds
+        self.request_timeout_seconds = float(request_timeout_seconds)
+        self.connect_timeout_seconds = float(connect_timeout_seconds)
         self._cooldown_until_ts: dict[str, float] = {}  # wall-clock unix timestamp
         self._hit_count: dict[str, int] = {}
         self.last_used_model: str = ""
@@ -449,20 +579,37 @@ class VoiceTranscriber:
                 local_str,
             )
 
-    def transcribe_batch_fallback(self, pcm_bytes: bytes) -> tuple[str, str]:
-        """Tries fallback Flash-Lite models in order on v1beta. Returns (text, model_used)."""
-        wav_bytes = pcm16_to_wav_bytes(pcm_bytes, sample_rate=16000)
-        client = genai.Client(
+    def _build_batch_client(self, timeout_sec: float):
+        timeout_ms = max(1000, int(round(timeout_sec * 1000)))
+        return genai.Client(
             api_key=self.api_key,
-            http_options={"api_version": "v1beta"},
+            http_options={
+                "api_version": "v1beta",
+                "timeout": timeout_ms,
+                "retry_options": {"attempts": 1},
+            },
         )
+
+    def _transcribe_single_chunk(
+        self,
+        pcm_chunk: bytes,
+        client,
+        *,
+        on_status: Optional[Callable[[str], None]] = None,
+        chunk_label: str = "",
+        local_fallback: Optional[Callable[[bytes], tuple[str, str]]] = None,
+    ) -> tuple[str, str]:
+        wav_bytes = pcm16_to_wav_bytes(pcm_chunk, sample_rate=16000)
         last_err: Optional[Exception] = None
 
         candidates = [m for m in self.fallback_models if not self.is_in_cooldown(m)]
         if not candidates:
             candidates = list(self.fallback_models)
 
-        for model in candidates:
+        for idx, model in enumerate(candidates):
+            if idx > 0 and on_status:
+                suffix = f" {chunk_label}" if chunk_label else ""
+                on_status(f"正在切换备用模型{suffix}…")
             try:
                 t0 = time.monotonic()
                 resp = client.models.generate_content(
@@ -479,19 +626,89 @@ class VoiceTranscriber:
                 text = clean_transcript_text(resp.text or "")
                 elapsed = time.monotonic() - t0
                 logger.info(
-                    "Batch transcribed via %s in %.2fs (%d chars)",
+                    "Batch transcribed via %s in %.2fs (%d chars%s)",
                     model,
                     elapsed,
                     len(text),
+                    f", {chunk_label}" if chunk_label else "",
                 )
                 self.last_used_model = model
                 self.mark_success(model)
                 return text, model
             except Exception as e:
                 last_err = e
-                logger.warning("Batch model %s failed: %s", model, type(e).__name__)
+                if is_timeout_error(e):
+                    logger.warning(
+                        "Batch model %s timed out (%s)%s",
+                        model,
+                        type(e).__name__,
+                        f" on {chunk_label}" if chunk_label else "",
+                    )
+                else:
+                    logger.warning("Batch model %s failed: %s", model, type(e).__name__)
                 if is_rate_limit_error(e):
                     self.mark_cooldown(model)
                 continue
 
+        if local_fallback is not None:
+            if on_status:
+                suffix = f" {chunk_label}" if chunk_label else ""
+                on_status(f"云端超时，正在切到本地离线模型{suffix}…")
+            try:
+                return local_fallback(pcm_chunk)
+            except Exception as e:
+                last_err = e
+                logger.warning("Local fallback failed on chunk: %s", type(e).__name__)
+
         raise RuntimeError(f"所有模型均转写失败，最后错误: {last_err}")
+
+    def transcribe_batch_fallback(
+        self,
+        pcm_bytes: bytes,
+        *,
+        on_status: Optional[Callable[[str], None]] = None,
+        local_fallback: Optional[Callable[[bytes], tuple[str, str]]] = None,
+        request_timeout: Optional[float] = None,
+    ) -> tuple[str, str]:
+        """Tries fallback Flash-Lite models in order on v1beta with strict timeouts and long-audio chunking.
+        Returns (text, model_used).
+        """
+        timeout_sec = self.request_timeout_seconds if request_timeout is None else float(request_timeout)
+        chunks = split_pcm_for_batch(pcm_bytes, sample_rate=16000)
+        if not chunks:
+            return "", ""
+
+        client = self._build_batch_client(timeout_sec)
+        if len(chunks) == 1:
+            return self._transcribe_single_chunk(
+                chunks[0],
+                client,
+                on_status=on_status,
+                local_fallback=local_fallback,
+            )
+
+        logger.info(
+            "Long audio detected (%.1fs); splitting into %d pause-aligned chunks for fast batch transcription.",
+            len(pcm_bytes) / (16000 * 2),
+            len(chunks),
+        )
+        merged = ""
+        used_model = ""
+        total = len(chunks)
+        for idx, chunk in enumerate(chunks, 1):
+            label = f"({idx}/{total})"
+            if on_status:
+                on_status(f"正在分段整理长语音 {label}…")
+            part_text, model_used = self._transcribe_single_chunk(
+                chunk,
+                client,
+                on_status=on_status,
+                chunk_label=label,
+                local_fallback=local_fallback,
+            )
+            if model_used and not used_model:
+                used_model = model_used
+            if part_text:
+                merged = _join_segment(merged, part_text)
+
+        return clean_transcript_text(merged), used_model

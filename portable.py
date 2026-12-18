@@ -21,7 +21,7 @@ SORT_KEY = lambda value: value.casefold()
 # Some bundled Python packages have spaces, hyphens or + in their package data.
 SAFE_SEGMENT = re.compile(r"[A-Za-z0-9_+@(). -]{1,160}")
 WINDOWS_DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)", re.I)
-PROTECTED = {"models", "local_models", ".web_settings_profile", ".venv", ".git",
+PROTECTED = {"models", "local_models", ".web_settings_profile", ".recovery", ".venv", ".git",
              "ui_settings.json", "history.json", "quota_state.json", "voice_input.log"}
 
 

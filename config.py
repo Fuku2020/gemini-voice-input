@@ -25,6 +25,9 @@ GEMINI_API_KEY=
 # 全局快捷键（例如 Alt+E、F9、Ctrl+Shift+Space）
 HOTKEY=Alt+E
 
+# 一键复制上次转写结果的全局快捷键（留空可关闭，例如 Alt+Shift+E）
+COPY_LAST_HOTKEY=Alt+Shift+E
+
 # 首选模式: live (主力 Gemini Transcribe 1 实时流 + Flash-Lite 自动兜底) 或 batch (直接用 Flash-Lite 润色转写)
 PREFERRED_MODE=live
 
@@ -101,6 +104,7 @@ def load_config() -> dict:
     return {
         "api_key": os.getenv("GEMINI_API_KEY", "").strip(),
         "hotkey": os.getenv("HOTKEY", "Alt+E").strip() or "Alt+E",
+        "copy_last_hotkey": os.getenv("COPY_LAST_HOTKEY", "Alt+Shift+E").strip(),
         "preferred_mode": os.getenv("PREFERRED_MODE", "live").strip().lower(),
         "live_model": os.getenv("LIVE_MODEL", "gemini-transcribe-live-1").strip(),
         "fallback_models": fallback_models,
@@ -256,6 +260,11 @@ def set_autostart(enabled: bool) -> None:
 def save_hotkey(hotkey: str) -> None:
     ensure_env_file()
     set_key(str(ENV_PATH), "HOTKEY", hotkey.strip(), quote_mode="never")
+
+
+def save_copy_last_hotkey(hotkey: str) -> None:
+    ensure_env_file()
+    set_key(str(ENV_PATH), "COPY_LAST_HOTKEY", hotkey.strip(), quote_mode="never")
 
 
 def save_api_key(api_key: str) -> None:

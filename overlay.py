@@ -192,10 +192,18 @@ class FloatingVoiceOverlay:
         ui_settings: dict,
         on_cancel: Callable[[], None],
         on_confirm: Callable[[], None],
+        on_dismiss_processing: Optional[Callable[[], None]] = None,
+        on_open_history: Optional[Callable[[], None]] = None,
+        on_copy_notice: Optional[Callable[[str], None]] = None,
+        on_retry_failed: Optional[Callable[[], None]] = None,
     ):
         self.root = root
         self.on_cancel = on_cancel
         self.on_confirm = on_confirm
+        self.on_dismiss_processing = on_dismiss_processing
+        self.on_open_history = on_open_history
+        self.on_copy_notice = on_copy_notice
+        self.on_retry_failed = on_retry_failed
         self.settings = dict(ui_settings)
 
         self.win = tk.Toplevel(root)
@@ -204,13 +212,15 @@ class FloatingVoiceOverlay:
         self.win.attributes("-topmost", True)
 
         self._visible = False
-        self._mode = "hidden"  # hidden | recording | processing | preview
+        self._mode = "hidden"  # hidden | recording | processing | preview | notice | retry
         self._expanded = bool(self.settings.get("default_expanded", False))
         self._manual_collapsed = False
         self._dynamic_ph: Optional[int] = None
         self._last_dims: Optional[tuple[int, int, int, int]] = None
         self._measure_draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
         self._start_time = 0.0
+        self._processing_start_time = 0.0
+        self._processing_status = ""
         self._live_text = ""
         self._final_text = ""
         self._interim_text = ""
@@ -218,6 +228,17 @@ class FloatingVoiceOverlay:
         self._smooth_level = 0.06
         self._wave_history = [0.06] * 8
         self._hwnd: Optional[int] = None
+
+        # Anti-loss notice / retry recovery banner state
+        self._notice_title = ""
+        self._notice_subtitle = ""
+        self._notice_text = ""
+        self._notice_kind = "saved"  # saved | copied | retry
+        self._notice_duration = 8.0
+        self._notice_remaining = 0.0
+        self._notice_last_tick = 0.0
+        self._notice_copied_until = 0.0
+        self._pointer_inside = False
 
         sw = self.win.winfo_screenwidth()
         sh = self.win.winfo_screenheight()
@@ -261,6 +282,18 @@ class FloatingVoiceOverlay:
         S = self.SCALE
         line_h_l = fs + 8
 
+        # Anti-loss completion / retry card layout
+        if self._mode in ("notice", "retry"):
+            pw = max(base_w, 468)
+            body_src = self._notice_text if (self._mode == "notice" and self._notice_text) else self._notice_subtitle
+            lines = self._wrap_text_lines(self._measure_draw, body_src, (pw - 32) * S) if body_src else []
+            shown_lines = min(2, max(1, len(lines))) if body_src else 0
+            header_h = 38
+            footer_h = 38
+            body_h = (shown_lines * (max(11, fs) + 6) + 12) if shown_lines else 8
+            ph = header_h + body_h + footer_h
+            return True, pw, ph, lines
+
         # Case 1: Explicitly expanded
         if self._expanded:
             pw = max(base_w, 440)
@@ -281,7 +314,13 @@ class FloatingVoiceOverlay:
                 ph = min(max(exp_h, base_h + 44), raw_h)
                 return True, pw, ph, lines
 
-        # Case 3: Compact single-line pill
+        # Case 3: Compact single-line pill (widen gently during long processing so reassurance copy never clips)
+        if self._mode == "processing" and (
+            self._processing_status
+            or (self._processing_start_time > 0 and (time.monotonic() - self._processing_start_time) >= 3.0)
+        ):
+            return False, max(base_w, 440), base_h, []
+
         return False, base_w, base_h, []
 
     def _current_dims(self) -> tuple[int, int, int, int]:
@@ -293,7 +332,9 @@ class FloatingVoiceOverlay:
         fs = int(self.settings.get("font_size", 12))
         # Always use CJK-complete Microsoft YaHei so Chinese glyphs NEVER render as tofu boxes
         self._font_text = _load_font(["msyh.ttc", "msyh.ttf", "simhei.ttf"], fs * S)
+        self._font_bold = _load_font(["msyhbd.ttc", "msyhbd.ttf", "msyh.ttc", "simhei.ttf"], fs * S)
         self._font_sub = _load_font(["msyh.ttc", "msyh.ttf", "simhei.ttf"], max(10, fs - 1) * S)
+        self._font_btn = _load_font(["msyhbd.ttc", "msyh.ttc", "simhei.ttf"], max(10, fs - 1) * S)
         self._font_timer = _load_font(["segoeui.ttf", "msyh.ttc"], max(10, fs - 1) * S)
         self._bg_cache.clear()
         self._sync_window_geometry()
@@ -363,23 +404,56 @@ class FloatingVoiceOverlay:
         return None
 
     def _on_mouse_move(self, event) -> None:
+        self._pointer_inside = True
         self._hover_btn = self._hit_test(event.x, event.y)
 
     def _on_mouse_leave(self, event) -> None:
+        self._pointer_inside = False
         self._hover_btn = None
 
     def _on_mouse_down(self, event) -> None:
         hit = self._hit_test(event.x, event.y)
+        if self._mode in ("notice", "retry"):
+            if hit == "notice_close":
+                self.hide()
+                return
+            if hit == "notice_copy":
+                if self.on_copy_notice:
+                    self.on_copy_notice(self._notice_text)
+                self._notice_copied_until = time.monotonic() + 1.8
+                self._notice_remaining = max(self._notice_remaining, 2.5)
+                self._render_and_blit()
+                return
+            if hit == "notice_history":
+                self.hide()
+                if self.on_open_history:
+                    self.on_open_history()
+                return
+            if hit == "notice_retry":
+                self.hide()
+                if self.on_retry_failed:
+                    self.on_retry_failed()
+                return
+            self._dragging = True
+            self._drag_start_x = event.x
+            self._drag_start_y = event.y
+            return
+
         if hit == "cancel":
             if self._mode == "preview":
                 self.hide()
+            elif self._mode == "processing":
+                if self.on_dismiss_processing:
+                    self.on_dismiss_processing()
+                else:
+                    self.hide()
             else:
                 self.on_cancel()
             return
         if hit == "confirm":
             if self._mode == "preview":
                 self.hide()
-            else:
+            elif self._mode == "recording":
                 self.on_confirm()
             return
         if hit == "expand":
@@ -398,6 +472,8 @@ class FloatingVoiceOverlay:
         self._drag_start_y = event.y
 
     def _on_mouse_double_click(self, event) -> None:
+        if self._mode in ("notice", "retry"):
+            return
         if self._hit_test(event.x, event.y) is None:
             is_multi, _, _, _ = self._effective_layout()
             if is_multi:
@@ -473,6 +549,8 @@ class FloatingVoiceOverlay:
             self._expanded = bool(self.settings.get("default_expanded", False))
             self._manual_collapsed = False
             self._start_time = time.monotonic()
+            self._processing_start_time = 0.0
+            self._processing_status = ""
             self._live_text = ""
             self._final_text = ""
             self._interim_text = ""
@@ -484,14 +562,73 @@ class FloatingVoiceOverlay:
 
         self.root.after(0, _do)
 
-    def show_processing(self, current_text: str = "") -> None:
+    def show_processing(self, current_text: str = "", status: str = "") -> None:
         def _do():
             self._mode = "processing"
+            self._processing_start_time = time.monotonic()
+            self._processing_status = status
             if current_text:
                 self._live_text = current_text
+            self._sync_window_geometry()
             self._show_window_noactivate()
 
         self.root.after(0, _do)
+
+    def set_processing_status(self, status: str) -> None:
+        self._processing_status = status or ""
+
+    def show_notice(
+        self,
+        title: str,
+        subtitle: str,
+        text: str = "",
+        duration: float = 8.0,
+        kind: str = "saved",
+    ) -> None:
+        """Show a non-focus-stealing anti-loss completion notice with Copy & History actions."""
+        def _do():
+            self._mode = "notice"
+            self._notice_title = title
+            self._notice_subtitle = subtitle
+            self._notice_text = text
+            self._notice_kind = kind
+            self._notice_duration = max(2.0, float(duration))
+            self._notice_remaining = self._notice_duration
+            self._notice_last_tick = time.monotonic()
+            self._notice_copied_until = 0.0
+            self._hover_btn = None
+            self._pointer_inside = False
+            self._sync_window_geometry()
+            self._show_window_noactivate()
+
+        self.root.after(0, _do)
+
+    def show_retry_notice(
+        self,
+        title: str,
+        subtitle: str,
+        duration: float = 12.0,
+    ) -> None:
+        """Show a non-focus-stealing failure recovery banner with one-click Retry."""
+        def _do():
+            self._mode = "retry"
+            self._notice_title = title
+            self._notice_subtitle = subtitle
+            self._notice_text = ""
+            self._notice_kind = "retry"
+            self._notice_duration = max(3.0, float(duration))
+            self._notice_remaining = self._notice_duration
+            self._notice_last_tick = time.monotonic()
+            self._notice_copied_until = 0.0
+            self._hover_btn = None
+            self._pointer_inside = False
+            self._sync_window_geometry()
+            self._show_window_noactivate()
+
+        self.root.after(0, _do)
+
+    def is_visible(self) -> bool:
+        return bool(self._visible)
 
     def update_live_text(self, final_text: str, interim_text: str = "") -> None:
         self._final_text = final_text
@@ -504,6 +641,7 @@ class FloatingVoiceOverlay:
     def hide(self) -> None:
         self._mode = "hidden"
         self._visible = False
+        self._pointer_inside = False
         self.root.after(0, self._hide_window)
 
     def _show_window_noactivate(self) -> None:
@@ -527,6 +665,25 @@ class FloatingVoiceOverlay:
         if self._hwnd:
             user32.ShowWindow(self._hwnd, SW_HIDE)
         self.win.withdraw()
+
+    def _fit_text_left(self, draw: ImageDraw.ImageDraw, text: str, max_w: int, font=None) -> str:
+        fnt = font or self._font_text
+        clean = " ".join(text.splitlines()).strip()
+        if not clean:
+            return ""
+        if draw.textlength(clean, font=fnt) <= max_w:
+            return clean
+        lo, hi = 1, len(clean)
+        best = clean[:1] + "…"
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            cand = clean[:mid] + "…"
+            if draw.textlength(cand, font=fnt) <= max_w:
+                best = cand
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        return best
 
     def _fit_text_right(self, draw: ImageDraw.ImageDraw, text: str, max_w: int) -> str:
         clean = " ".join(text.splitlines()).strip()
@@ -570,6 +727,157 @@ class FloatingVoiceOverlay:
             lines.append(cur)
         return lines
 
+    def _render_notice_frame(
+        self, pw: int, ph: int, ww: int, wh: int, wrapped_lines: list[str], pal: dict, now: float
+    ) -> Image.Image:
+        S = self.SCALE
+        M = self.MARGIN * S
+        img = self._get_bg(pw, ph, True).copy()
+        d = ImageDraw.Draw(img)
+        self._btn_rects = {}
+
+        is_retry = self._mode == "retry"
+        accent = (245, 158, 11, 255) if is_retry else (16, 185, 129, 255)
+        header_h = 38
+        footer_h = 38
+        cy = M + (header_h * S) // 2
+        cy_l = self.MARGIN + header_h // 2
+
+        # Left status badge circle
+        badge_x = (self.MARGIN + 20) * S
+        badge_r = 7.5 * S
+        d.ellipse([badge_x - badge_r, cy - badge_r, badge_x + badge_r, cy + badge_r], fill=accent)
+        if is_retry:
+            # Exclamation mark inside amber circle
+            d.line([(badge_x, cy - 3.6 * S), (badge_x, cy + 0.8 * S)], fill=(255, 255, 255, 255), width=max(2, int(1.8 * S)))
+            d.ellipse([badge_x - 1.0 * S, cy + 2.4 * S, badge_x + 1.0 * S, cy + 4.4 * S], fill=(255, 255, 255, 255))
+        else:
+            # Crisp checkmark inside emerald circle
+            d.line(
+                [
+                    (badge_x - 3.2 * S, cy + 0.1 * S),
+                    (badge_x - 0.8 * S, cy + 2.5 * S),
+                    (badge_x + 3.4 * S, cy - 2.3 * S),
+                ],
+                fill=(255, 255, 255, 255),
+                width=max(2, int(1.6 * S)),
+                joint="curve",
+            )
+
+        # Right close X button
+        close_x_l = self.MARGIN + pw - 20
+        self._btn_rects["notice_close"] = (close_x_l - 13, cy_l - 13, close_x_l + 13, cy_l + 13)
+        close_x = close_x_l * S
+        if self._hover_btn == "notice_close":
+            d.ellipse([close_x - 11 * S, cy - 11 * S, close_x + 11 * S, cy + 11 * S], fill=pal["hover_bg"])
+        x_col = pal["text"] if self._hover_btn == "notice_close" else pal["muted"]
+        arm = 3.6 * S
+        d.line([close_x - arm, cy - arm, close_x + arm, cy + arm], fill=x_col, width=max(2, int(1.6 * S)))
+        d.line([close_x + arm, cy - arm, close_x - arm, cy + arm], fill=x_col, width=max(2, int(1.6 * S)))
+
+        # Header title (clamped safely before close X)
+        title_left_l = 36
+        title_max_w = max(80, (pw - title_left_l - 38)) * S
+        title_str = self._fit_text_left(d, self._notice_title, title_max_w, font=self._font_bold)
+        d.text(((self.MARGIN + title_left_l) * S, cy), title_str, font=self._font_bold, fill=pal["text"], anchor="lm")
+
+        # Divider below header
+        div1_y = M + header_h * S
+        d.line([M + 14 * S, div1_y, M + (pw - 14) * S, div1_y], fill=pal["divider"], width=S)
+
+        # Body preview (1-2 clean lines)
+        fs = int(self.settings.get("font_size", 12))
+        line_h = int((max(11, fs) + 6) * S)
+        body_x = M + 16 * S
+        body_w = (pw - 32) * S
+        body_top = div1_y + 7 * S
+        lines = list(wrapped_lines)
+        if len(lines) > 2:
+            second = lines[1]
+            # Fit truncated second line cleanly
+            lines = [lines[0], self._fit_text_left(d, second + " " + lines[2], body_w, font=self._font_text)]
+        for idx, ln in enumerate(lines[:2]):
+            d.text(
+                (body_x, body_top + idx * line_h),
+                ln,
+                font=self._font_text,
+                fill=pal["text"] if not is_retry else pal["muted"],
+                anchor="lt",
+            )
+
+        # Bottom action row
+        footer_top = M + (ph - footer_h) * S
+        d.line([M + 14 * S, footer_top, M + (pw - 14) * S, footer_top], fill=pal["divider"], width=S)
+        fy = footer_top + (footer_h * S) // 2
+        fy_l = self.MARGIN + ph - footer_h // 2
+
+        # Right-aligned pill buttons (measured dynamically so zero text clipping)
+        btn_h_l = 24
+        btn_pad_x = 11
+        btn_gap = 7
+        right_cursor_l = self.MARGIN + pw - 12
+
+        def _draw_pill_btn(name: str, label: str, primary: bool) -> int:
+            nonlocal right_cursor_l
+            tw_l = int(math.ceil(d.textlength(label, font=self._font_btn) / S))
+            bw_l = max(56, tw_l + btn_pad_x * 2)
+            x2_l = right_cursor_l
+            x1_l = x2_l - bw_l
+            y1_l = fy_l - btn_h_l // 2
+            y2_l = fy_l + btn_h_l // 2
+            self._btn_rects[name] = (x1_l, y1_l, x2_l, y2_l)
+            hovered = self._hover_btn == name
+            if primary:
+                bg = pal["ok_hover"] if hovered else pal["ok_bg"]
+                fg = pal["ok_fg"]
+                outline = None
+            else:
+                bg = pal["hover_bg"] if hovered else pal["bg"]
+                fg = pal["text"]
+                outline = pal["border"]
+            d.rounded_rectangle(
+                [x1_l * S, y1_l * S, x2_l * S, y2_l * S],
+                radius=(btn_h_l // 2) * S,
+                fill=bg,
+                outline=outline,
+                width=S if outline else 0,
+            )
+            d.text(((x1_l + bw_l / 2) * S, fy), label, font=self._font_btn, fill=fg, anchor="mm")
+            right_cursor_l = x1_l - btn_gap
+            return x1_l
+
+        # Draw secondary button first (rightmost), then primary button to its left
+        _draw_pill_btn("notice_history", "历史记录", primary=False)
+        if is_retry:
+            _draw_pill_btn("notice_retry", "重新转写", primary=True)
+        elif self._notice_text:
+            copied_active = now < self._notice_copied_until
+            _draw_pill_btn("notice_copy", "已复制 ✓" if copied_active else "复制", primary=True)
+
+        # Left reassurance hint (clamped safely before buttons)
+        hint_left_l = self.MARGIN + 16
+        hint_max_w = max(40, (right_cursor_l - hint_left_l - 6)) * S
+        if is_retry:
+            hint_raw = "右键托盘也可随时重试"
+        elif now < self._notice_copied_until:
+            hint_raw = "已复制到剪贴板 · 直接 Ctrl+V"
+        else:
+            hint_raw = self._notice_subtitle or "已存入剪贴板与历史 · 直接 Ctrl+V"
+        hint_str = self._fit_text_left(d, hint_raw, hint_max_w, font=self._font_sub)
+        hint_col = (16, 185, 129, 255) if (not is_retry and now < self._notice_copied_until) else pal["muted"]
+        d.text((hint_left_l * S, fy), hint_str, font=self._font_sub, fill=hint_col, anchor="lm")
+
+        # Subtle countdown progress hairline at bottom of card
+        if self._notice_duration > 0 and self._notice_remaining > 0:
+            ratio = max(0.0, min(1.0, self._notice_remaining / self._notice_duration))
+            bar_x1 = M + 18 * S
+            bar_x2 = bar_x1 + int((pw - 36) * S * ratio)
+            bar_y = M + (ph - 2) * S
+            if bar_x2 > bar_x1:
+                d.line([bar_x1, bar_y, bar_x2, bar_y], fill=accent, width=max(2, int(1.6 * S)))
+
+        return img.resize((ww, wh), Image.Resampling.LANCZOS)
+
     def _render_frame(self) -> Image.Image:
         S = self.SCALE
         M = self.MARGIN * S
@@ -581,6 +889,9 @@ class FloatingVoiceOverlay:
         theme = self.settings.get("theme", "A")
         pal = THEME_PALETTES.get(theme, THEME_PALETTES["A"])
         now = time.monotonic()
+
+        if self._mode in ("notice", "retry"):
+            return self._render_notice_frame(pw, ph, ww, wh, wrapped_lines, pal, now)
 
         header_h = int(self.settings.get("height", 38))
         cy = M + (header_h * S) // 2
@@ -681,15 +992,23 @@ class FloatingVoiceOverlay:
         )
 
         # Timer
-        elapsed = max(0, int(now - self._start_time))
-        mins, secs = divmod(elapsed, 60)
-        timer_str = f"{mins}:{secs:02d}"
+        proc_elapsed = (
+            max(0.0, now - self._processing_start_time)
+            if self._mode == "processing" and self._processing_start_time > 0
+            else 0.0
+        )
+        if self._mode == "processing" and proc_elapsed >= 3.0:
+            timer_str = f"{int(proc_elapsed)}s"
+        else:
+            elapsed = max(0, int(now - self._start_time))
+            mins, secs = divmod(elapsed, 60)
+            timer_str = f"{mins}:{secs:02d}"
         timer_right_l = ok_x_l - ok_r_l - 8
         d.text(
             (timer_right_l * S, cy),
             timer_str,
             font=self._font_timer,
-            fill=pal["muted"],
+            fill=(217, 119, 6, 255) if (self._mode == "processing" and proc_elapsed >= 3.0) else pal["muted"],
             anchor="rm",
         )
 
@@ -720,6 +1039,7 @@ class FloatingVoiceOverlay:
 
         # 4. Text area (using CJK-complete _font_text / _font_sub — ZERO tofu boxes)
         text_left_l = wave_start_l + int(num_bars * 4.2) + 8
+        long_proc = self._mode == "processing" and (proc_elapsed >= 3.0 or bool(self._processing_status))
         if not is_multi:
             text_max_w = max(40, (exp_x_l - 14 - text_left_l)) * S
             if self._mode in ("recording", "preview"):
@@ -730,11 +1050,16 @@ class FloatingVoiceOverlay:
                     shown = "正在聆听..."
                     t_col = pal["muted"]
             else:
-                if self._live_text:
+                if long_proc:
+                    base_status = (self._processing_status or "正在整理长语音").rstrip("…. ")
+                    status_line = f"{base_status} · 切窗不丢字"
+                    shown = self._fit_text_left(d, status_line, text_max_w)
+                    t_col = (217, 119, 6, 255)
+                elif self._live_text:
                     shown = self._fit_text_right(d, self._live_text, text_max_w)
                     t_col = pal["muted"]
                 else:
-                    shown = "正在上屏..."
+                    shown = "正在整理上屏..."
                     t_col = (217, 119, 6, 255)
             d.text(
                 ((self.MARGIN + text_left_l) * S, cy),
@@ -744,12 +1069,24 @@ class FloatingVoiceOverlay:
                 anchor="lm",
             )
         else:
-            hdr_label = "实时转写全文" if self._mode in ("recording", "preview") else "正在整理上屏..."
+            hdr_max_w = max(60, (exp_x_l - 14 - text_left_l)) * S
+            if self._mode in ("recording", "preview"):
+                hdr_label = "实时转写全文"
+                hdr_col = pal["muted"]
+            elif long_proc:
+                base_status = (self._processing_status or "正在整理长语音").rstrip("…. ")
+                hdr_label = self._fit_text_left(
+                    d, f"{base_status} · 切窗口也不丢字", hdr_max_w, font=self._font_sub
+                )
+                hdr_col = (217, 119, 6, 255)
+            else:
+                hdr_label = "正在整理上屏..."
+                hdr_col = pal["muted"]
             d.text(
                 ((self.MARGIN + text_left_l) * S, cy),
                 hdr_label,
                 font=self._font_sub,
-                fill=pal["muted"],
+                fill=hdr_col,
                 anchor="lm",
             )
             div_y = M + header_h * S
@@ -849,5 +1186,18 @@ class FloatingVoiceOverlay:
 
     def _tick(self) -> None:
         if self._visible:
+            if self._mode in ("notice", "retry"):
+                now = time.monotonic()
+                dt = max(0.0, now - self._notice_last_tick) if self._notice_last_tick else 0.04
+                self._notice_last_tick = now
+                if not self._pointer_inside and not self._dragging:
+                    self._notice_remaining -= dt
+                if self._notice_remaining <= 0:
+                    self._mode = "hidden"
+                    self._visible = False
+                    self._pointer_inside = False
+                    self._hide_window()
+                    self.root.after(40, self._tick)
+                    return
             self._render_and_blit()
         self.root.after(40, self._tick)

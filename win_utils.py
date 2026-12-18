@@ -26,6 +26,8 @@ WM_HOTKEY = 0x0312
 WM_QUIT = 0x0012
 WM_APP_ENABLE_REC_KEYS = 0x8001
 WM_APP_DISABLE_REC_KEYS = 0x8002
+WM_APP_UPDATE_COPY_LAST = 0x8003
+HOTKEY_ID_COPY_LAST = 2
 HOTKEY_ID_ENTER = 101
 HOTKEY_ID_ESC = 102
 
@@ -156,7 +158,25 @@ def parse_hotkey(spec: str) -> tuple[int, int, str]:
     return mods, vk, normalized
 
 
-def _send_key(vk: int, key_up: bool = False) -> None:
+def get_foreground_window() -> int:
+    """Return the current Win32 foreground window handle (HWND), or 0 if unavailable."""
+    try:
+        return int(user32.GetForegroundWindow() or 0)
+    except Exception:
+        return 0
+
+
+def is_window_valid(hwnd: int) -> bool:
+    """Return True if the given Win32 HWND still refers to an existing window."""
+    if not hwnd:
+        return False
+    try:
+        return bool(user32.IsWindow(wintypes.HWND(hwnd)))
+    except Exception:
+        return False
+
+
+def _send_key(vk: int, key_up: bool = False) -> int:
     flags = KEYEVENTF_KEYUP if key_up else 0
     inp = INPUT(
         type=INPUT_KEYBOARD,
@@ -164,7 +184,7 @@ def _send_key(vk: int, key_up: bool = False) -> None:
             ki=KEYBDINPUT(wVk=vk, wScan=0, dwFlags=flags, time=0, dwExtraInfo=None)
         ),
     )
-    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+    return int(user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT)))
 
 
 def wait_for_modifiers_release(timeout: float = 0.5) -> None:
@@ -180,9 +200,9 @@ def wait_for_modifiers_release(timeout: float = 0.5) -> None:
         time.sleep(0.015)
 
 
-def paste_text_at_cursor(text: str, restore_clipboard: bool = True) -> None:
+def paste_text_at_cursor(text: str, restore_clipboard: bool = True) -> bool:
     if not text:
-        return
+        return False
 
     old_clipboard = None
     if restore_clipboard:
@@ -191,15 +211,22 @@ def paste_text_at_cursor(text: str, restore_clipboard: bool = True) -> None:
         except Exception:
             old_clipboard = None
 
-    pyperclip.copy(text)
+    try:
+        pyperclip.copy(text)
+    except Exception:
+        return False
+
     wait_for_modifiers_release(0.5)
     time.sleep(0.04)
 
-    _send_key(VK_CONTROL, key_up=False)
-    _send_key(VK_V, key_up=False)
+    sent = 0
+    sent += _send_key(VK_CONTROL, key_up=False)
+    sent += _send_key(VK_V, key_up=False)
     time.sleep(0.02)
-    _send_key(VK_V, key_up=True)
-    _send_key(VK_CONTROL, key_up=True)
+    sent += _send_key(VK_V, key_up=True)
+    sent += _send_key(VK_CONTROL, key_up=True)
+    if sent < 4:
+        return False
 
     if restore_clipboard and old_clipboard is not None:
         def _restore():
@@ -211,6 +238,7 @@ def paste_text_at_cursor(text: str, restore_clipboard: bool = True) -> None:
                 pass
 
         threading.Thread(target=_restore, daemon=True).start()
+    return True
 
 
 def play_beep(kind: str, enabled: bool = True) -> None:
@@ -245,17 +273,33 @@ class GlobalHotkeyListener:
         hotkey_id: int = 1,
         on_enter=None,
         on_escape=None,
+        copy_last_hotkey_spec: str = "",
+        on_copy_last=None,
     ):
         self.callback = callback
         self.on_enter = on_enter
         self.on_escape = on_escape
+        self.on_copy_last = on_copy_last
         self.hotkey_id = hotkey_id
         self.hotkey_spec = hotkey_spec
         self._mods, self._vk, self.hotkey_spec = parse_hotkey(hotkey_spec)
+
+        self.copy_last_hotkey_spec = ""
+        self._copy_mods = 0
+        self._copy_vk = 0
+        if (copy_last_hotkey_spec or "").strip():
+            try:
+                self._copy_mods, self._copy_vk, self.copy_last_hotkey_spec = parse_hotkey(
+                    copy_last_hotkey_spec
+                )
+            except ValueError:
+                self.copy_last_hotkey_spec = ""
+
         self._thread: threading.Thread | None = None
         self._thread_id: int | None = None
         self._ready_event = threading.Event()
         self.register_error: str | None = None
+        self.copy_last_register_error: str | None = None
         self._lock = threading.Lock()
         self._rec_keys_active = False
 
@@ -272,8 +316,11 @@ class GlobalHotkeyListener:
     def _start_locked(self, mods: int, vk: int, spec: str) -> None:
         self._ready_event = threading.Event()
         self.register_error = None
+        self.copy_last_register_error = None
         self._thread = threading.Thread(
-            target=self._loop, args=(mods, vk, spec), daemon=True
+            target=self._loop,
+            args=(mods, vk, spec, self._copy_mods, self._copy_vk, self.copy_last_hotkey_spec),
+            daemon=True,
         )
         self._thread.start()
         if not self._ready_event.wait(timeout=3.0):
@@ -295,6 +342,8 @@ class GlobalHotkeyListener:
             return False, str(e)
 
         with self._lock:
+            if self.copy_last_hotkey_spec and norm_spec == self.copy_last_hotkey_spec:
+                return False, f"快捷键 {norm_spec} 与「复制上次转写」快捷键冲突，请换一个"
             if norm_spec == self.hotkey_spec and not self.register_error:
                 return True, norm_spec
 
@@ -311,7 +360,52 @@ class GlobalHotkeyListener:
             self._mods, self._vk, self.hotkey_spec = new_mods, new_vk, norm_spec
             return True, norm_spec
 
-    def _loop(self, mods: int, vk: int, spec: str) -> None:
+    def update_copy_last_hotkey(self, new_spec: str) -> tuple[bool, str]:
+        """Re-registers or clears the optional 'copy last transcript' hotkey live."""
+        raw = (new_spec or "").strip()
+        if not raw:
+            with self._lock:
+                if not self.copy_last_hotkey_spec:
+                    return True, ""
+                self._copy_mods, self._copy_vk, self.copy_last_hotkey_spec = 0, 0, ""
+                self._stop_locked()
+                self._start_locked(self._mods, self._vk, self.hotkey_spec)
+                return True, ""
+
+        try:
+            new_mods, new_vk, norm_spec = parse_hotkey(raw)
+        except ValueError as e:
+            return False, str(e)
+
+        with self._lock:
+            if norm_spec == self.hotkey_spec:
+                return False, f"快捷键 {norm_spec} 与录音快捷键冲突，请换一个"
+            if norm_spec == self.copy_last_hotkey_spec and not self.copy_last_register_error:
+                return True, norm_spec
+
+            old_mods, old_vk, old_spec = self._copy_mods, self._copy_vk, self.copy_last_hotkey_spec
+            self._copy_mods, self._copy_vk, self.copy_last_hotkey_spec = new_mods, new_vk, norm_spec
+            self._stop_locked()
+            self._start_locked(self._mods, self._vk, self.hotkey_spec)
+
+            if self.copy_last_register_error:
+                self._copy_mods, self._copy_vk, self.copy_last_hotkey_spec = old_mods, old_vk, old_spec
+                self._stop_locked()
+                self._start_locked(self._mods, self._vk, self.hotkey_spec)
+                kept = f"，已保留 {old_spec}" if old_spec else ""
+                return False, f"快捷键 {norm_spec} 已被其他软件占用{kept}"
+
+            return True, norm_spec
+
+    def _loop(
+        self,
+        mods: int,
+        vk: int,
+        spec: str,
+        copy_mods: int = 0,
+        copy_vk: int = 0,
+        copy_spec: str = "",
+    ) -> None:
         self._thread_id = ctypes.windll.kernel32.GetCurrentThreadId()
         ok = user32.RegisterHotKey(None, self.hotkey_id, mods | MOD_NOREPEAT, vk)
         if not ok:
@@ -319,6 +413,16 @@ class GlobalHotkeyListener:
             self.register_error = f"RegisterHotKey({spec}) failed, Win32 error={err}"
             self._ready_event.set()
             return
+
+        copy_registered = False
+        if copy_spec and copy_vk and self.on_copy_last:
+            if user32.RegisterHotKey(None, HOTKEY_ID_COPY_LAST, copy_mods | MOD_NOREPEAT, copy_vk):
+                copy_registered = True
+            else:
+                err = ctypes.GetLastError()
+                self.copy_last_register_error = (
+                    f"RegisterHotKey({copy_spec}) failed, Win32 error={err}"
+                )
 
         self._ready_event.set()
         msg = wintypes.MSG()
@@ -345,6 +449,8 @@ class GlobalHotkeyListener:
                 elif msg.message == WM_HOTKEY:
                     if msg.wParam == self.hotkey_id:
                         threading.Thread(target=self.callback, daemon=True).start()
+                    elif msg.wParam == HOTKEY_ID_COPY_LAST and self.on_copy_last:
+                        threading.Thread(target=self.on_copy_last, daemon=True).start()
                     elif msg.wParam == HOTKEY_ID_ENTER and self.on_enter:
                         _unregister_rec_keys()
                         threading.Thread(target=self.on_enter, daemon=True).start()
@@ -355,6 +461,8 @@ class GlobalHotkeyListener:
                 user32.DispatchMessageW(ctypes.byref(msg))
         finally:
             _unregister_rec_keys()
+            if copy_registered:
+                user32.UnregisterHotKey(None, HOTKEY_ID_COPY_LAST)
             user32.UnregisterHotKey(None, self.hotkey_id)
 
     def stop(self) -> None:

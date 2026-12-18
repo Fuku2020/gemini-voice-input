@@ -632,6 +632,25 @@
     text-align: center; padding: 56px 20px; color: var(--ink-3); font-size: 13px;
     background: var(--surface); border: 1px dashed var(--border); border-radius: 14px;
   }
+  .antiloss-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 13px;
+    padding: 11px 14px; margin-bottom: 12px;
+  }
+  .antiloss-copy {
+    font-size: 12px; color: #166534; line-height: 1.55;
+  }
+  .antiloss-copy strong { color: #14532d; font-weight: 700; }
+  .recovery-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    background: #fffbeb; border: 1px solid #fde68a; border-radius: 13px;
+    padding: 11px 14px; margin-bottom: 12px;
+  }
+  .recovery-banner[hidden] { display: none; }
+  .recovery-copy {
+    font-size: 12px; color: #92400e; line-height: 1.55;
+  }
+  .recovery-copy strong { color: #78350f; font-weight: 700; }
 
   /* Advanced Tab */
   .radio-card {
@@ -1049,6 +1068,17 @@
               <button class="mini-btn" id="btnResetHotkey" title="恢复为 Alt+E">默认</button>
             </div>
           </div>
+          <div class="hotkey-bar">
+            <div>
+              <div class="toggle-title">一键复制上次转写快捷键</div>
+              <div class="toggle-sub">切走窗口或需要再贴一次时，随时全局秒复制最新一条转写（也可右键托盘一键复制）</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="hotkey-recorder" id="copyLastHotkeyRecorder" tabindex="0"></div>
+              <button class="mini-btn" id="btnResetCopyHotkey" title="恢复为 Alt+Shift+E">默认</button>
+              <button class="mini-btn" id="btnClearCopyHotkey" title="关闭该快捷键">关闭</button>
+            </div>
+          </div>
           <div class="toggle-grid">
             <div class="toggle-row">
               <div>
@@ -1163,6 +1193,20 @@
             <span class="toggle-sub">超限时自动从最早记录开始清理；所有数据仅保存在本机。</span>
             <button class="btn btn-primary" id="btnSaveRetention" type="button">保存留存策略</button>
           </div>
+        </div>
+
+        <div class="antiloss-banner">
+          <div class="antiloss-copy">
+            <strong>永不丢字保护</strong>：所有转写结果都会先自动落盘保存至此。若长语音转写中途切换了窗口或关闭了悬浮框，文字会自动保留在系统剪贴板（切回直接 <strong>Ctrl+V</strong>），也可随时右键系统托盘 <strong>「复制上次转写结果」</strong><span id="histCopyHkHint"></span>。
+          </div>
+          <button class="btn btn-primary" id="btnCopyLatestHist" type="button" style="flex-shrink:0;">复制最新一条</button>
+        </div>
+
+        <div class="recovery-banner" id="failedAudioBanner" hidden>
+          <div class="recovery-copy" id="failedAudioText">
+            <strong>保留了上次未完成转写的录音</strong>：点击右侧按钮立即重新转写，无需重说。
+          </div>
+          <button class="btn btn-primary" id="btnRetryFailedAudio" type="button" style="flex-shrink:0;">重新转写</button>
         </div>
 
         <div class="hist-toolbar">
@@ -1380,13 +1424,16 @@ const PRESETS = {
 };
 const state = {
   theme: "A", width: 360, height: 38, expanded_height: 180, font_size: 12,
-  default_expanded: false, auto_grow: true, hotkey: "Alt+E", enable_sound: false, enter_to_confirm: true, restore_clipboard: true,
+  default_expanded: false, auto_grow: true, hotkey: "Alt+E", copy_last_hotkey: "Alt+Shift+E",
+  enable_sound: false, enter_to_confirm: true, restore_clipboard: true,
   autostart: true, preferred_mode: "live", api_key: "",
   local_fallback_enabled: false, local_asr_model: "base", local_asr: null, quota: null,
+  failed_audio: null,
   stageBg: 0, // 0=light, 1=dark, 2=aurora
   stageExpanded: false,
   desktopPreview: false,
   recordingHotkey: false,
+  recordingCopyHotkey: false,
   history: [],
   history_total: 0,
   history_file_size_bytes: 0,
@@ -1519,8 +1566,44 @@ function renderHotkeyUI() {
     rec.classList.remove("recording");
     rec.innerHTML = renderKeycapsHtml(state.hotkey);
   }
+  const copyRec = document.getElementById("copyLastHotkeyRecorder");
+  if (copyRec) {
+    if (state.recordingCopyHotkey) {
+      copyRec.classList.add("recording");
+      copyRec.innerHTML = "请按下新快捷键… (Esc 取消)";
+    } else {
+      copyRec.classList.remove("recording");
+      copyRec.innerHTML = state.copy_last_hotkey
+        ? renderKeycapsHtml(state.copy_last_hotkey)
+        : '<span style="font-size:12px;color:#94a3b8;font-weight:600;">未启用（点击录入）</span>';
+    }
+  }
+  const hkHint = document.getElementById("histCopyHkHint");
+  if (hkHint) {
+    hkHint.textContent = state.copy_last_hotkey ? ` 或直接按 ${state.copy_last_hotkey}` : "";
+  }
   document.getElementById("sidebarKeycaps").innerHTML =
     renderKeycapsHtml(state.hotkey) + '<span class="shortcut-desc">开始 / 结束</span>';
+}
+
+function renderFailedAudioBanner() {
+  const banner = document.getElementById("failedAudioBanner");
+  const txtEl = document.getElementById("failedAudioText");
+  if (!banner || !txtEl) return;
+  const fa = state.failed_audio;
+  if (!fa) {
+    banner.hidden = true;
+    return;
+  }
+  banner.hidden = false;
+  const dur = Math.max(1, Math.round(Number(fa.duration) || 0));
+  const reason = fa.reason ? `（${fa.reason}）` : "";
+  const ts = fa.timestamp ? ` · ${fa.timestamp}` : "";
+  txtEl.textContent = "";
+  const strong = document.createElement("strong");
+  strong.textContent = `已自动保留上次失败录音（约 ${dur} 秒${ts}）`;
+  txtEl.appendChild(strong);
+  txtEl.appendChild(document.createTextNode(`：${reason}无需重新开口，点击右侧按钮立即重新转写。`));
 }
 
 function eventToHotkeySpec(e) {
@@ -1667,6 +1750,7 @@ function syncControlsFromState() {
     c.classList.toggle("active", c.dataset.mode === state.preferred_mode);
   });
   renderHotkeyUI();
+  renderFailedAudioBanner();
   renderQuotaDashboard();
   renderLocalStatus();
 }
@@ -2262,12 +2346,21 @@ document.getElementById("btnResetDefault").onclick = () => {
 
 // Hotkey recorder bindings
 const hkRec = document.getElementById("hotkeyRecorder");
+const copyHkRec = document.getElementById("copyLastHotkeyRecorder");
 function startRecordHotkey() {
+  state.recordingCopyHotkey = false;
   state.recordingHotkey = true;
   renderHotkeyUI();
   hkRec.focus();
 }
+function startRecordCopyHotkey() {
+  state.recordingHotkey = false;
+  state.recordingCopyHotkey = true;
+  renderHotkeyUI();
+  if (copyHkRec) copyHkRec.focus();
+}
 hkRec.onclick = startRecordHotkey;
+if (copyHkRec) copyHkRec.onclick = startRecordCopyHotkey;
 document.getElementById("sidebarShortcutCard").onclick = () => {
   document.querySelector('.nav-item[data-tab="appearance"]').click();
   hkRec.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2278,26 +2371,83 @@ document.getElementById("btnResetHotkey").onclick = () => {
   state.hotkey = "Alt+E";
   renderHotkeyUI();
 };
+const btnResetCopyHk = document.getElementById("btnResetCopyHotkey");
+if (btnResetCopyHk) {
+  btnResetCopyHk.onclick = () => {
+    state.recordingCopyHotkey = false;
+    state.copy_last_hotkey = "Alt+Shift+E";
+    renderHotkeyUI();
+  };
+}
+const btnClearCopyHk = document.getElementById("btnClearCopyHotkey");
+if (btnClearCopyHk) {
+  btnClearCopyHk.onclick = () => {
+    state.recordingCopyHotkey = false;
+    state.copy_last_hotkey = "";
+    renderHotkeyUI();
+  };
+}
+const btnCopyLatestHist = document.getElementById("btnCopyLatestHist");
+if (btnCopyLatestHist) {
+  btnCopyLatestHist.onclick = async () => {
+    try {
+      const res = await api("/api/copy_last", {});
+      if (res.ok) {
+        showToast(`✓ 已复制最新转写结果（共 ${res.chars || 0} 字），可直接 Ctrl+V`);
+      } else {
+        showToast("暂无转写记录可复制", true);
+      }
+    } catch {
+      showToast("复制失败，请稍后重试", true);
+    }
+  };
+}
+const btnRetryFailedAudio = document.getElementById("btnRetryFailedAudio");
+if (btnRetryFailedAudio) {
+  btnRetryFailedAudio.onclick = async () => {
+    btnRetryFailedAudio.disabled = true;
+    try {
+      const res = await api("/api/retry_failed", {});
+      showToast(res.message || (res.ok ? "已开始重新转写" : "无法重试"), !res.ok);
+      if (res.ok) {
+        setTimeout(() => { loadState(); fetchHistory(false); }, 2500);
+      }
+    } catch {
+      showToast("请求重试失败，请检查程序状态", true);
+    } finally {
+      btnRetryFailedAudio.disabled = false;
+    }
+  };
+}
 window.addEventListener("keydown", e => {
-  if (!state.recordingHotkey) return;
+  if (!state.recordingHotkey && !state.recordingCopyHotkey) return;
   e.preventDefault();
   e.stopPropagation();
+  const isCopyTarget = state.recordingCopyHotkey;
   if (e.code === "Escape") {
     state.recordingHotkey = false;
+    state.recordingCopyHotkey = false;
     renderHotkeyUI();
     return;
   }
   const parsed = eventToHotkeySpec(e);
   if (!parsed) return; // modifier only, keep listening
   state.recordingHotkey = false;
+  state.recordingCopyHotkey = false;
   if (parsed.error) {
     renderHotkeyUI();
     showToast(parsed.error, true);
     return;
   }
-  state.hotkey = parsed.spec;
-  renderHotkeyUI();
-  showToast("已录入 " + state.hotkey + "，点击「保存并立即生效」应用");
+  if (isCopyTarget) {
+    state.copy_last_hotkey = parsed.spec;
+    renderHotkeyUI();
+    showToast("已录入复制快捷键 " + state.copy_last_hotkey + "，点击「保存并立即生效」应用");
+  } else {
+    state.hotkey = parsed.spec;
+    renderHotkeyUI();
+    showToast("已录入 " + state.hotkey + "，点击「保存并立即生效」应用");
+  }
 }, true);
 
 document.getElementById("btnSave").onclick = async () => {
@@ -2305,6 +2455,7 @@ document.getElementById("btnSave").onclick = async () => {
   const res = await api("/api/save", {
     ui: collectUi(),
     hotkey: state.hotkey,
+    copy_last_hotkey: state.copy_last_hotkey,
     enable_sound: state.enable_sound,
     enter_to_confirm: state.enter_to_confirm,
     restore_clipboard: state.restore_clipboard,
@@ -2340,6 +2491,7 @@ async function loadState() {
   Object.assign(state, data.ui, {
     auto_grow: data.ui.auto_grow !== false,
     hotkey: data.hotkey || "Alt+E",
+    copy_last_hotkey: data.copy_last_hotkey !== undefined ? data.copy_last_hotkey : "Alt+Shift+E",
     enable_sound: data.enable_sound,
     enter_to_confirm: data.enter_to_confirm !== false,
     restore_clipboard: data.restore_clipboard,
@@ -2349,6 +2501,7 @@ async function loadState() {
     local_asr_model: (data.local_asr && data.local_asr.selected_model) || "base",
     local_asr: data.local_asr || null,
     quota: data.quota || null,
+    failed_audio: data.failed_audio || null,
     api_key: data.api_key,
     history: data.history || [],
     history_total: typeof data.history_total === "number" ? data.history_total : (data.history || []).length,
@@ -2401,7 +2554,7 @@ if (btnZoomQr && qrModal) {
   if (btnCloseQr) btnCloseQr.onclick = () => { qrModal.hidden = true; };
   qrModal.onclick = e => { if (e.target === qrModal) qrModal.hidden = true; };
   window.addEventListener("keydown", e => {
-    if (e.code === "Escape" && !state.recordingHotkey && !qrModal.hidden) {
+    if (e.code === "Escape" && !state.recordingHotkey && !state.recordingCopyHotkey && !qrModal.hidden) {
       qrModal.hidden = true;
     }
   });

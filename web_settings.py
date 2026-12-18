@@ -24,6 +24,7 @@ from config import (
     load_config,
     load_ui_settings,
     save_api_key,
+    save_copy_last_hotkey,
     save_enable_sound,
     save_enter_to_confirm,
     save_hotkey,
@@ -68,12 +69,18 @@ class WebSettingsServer:
         get_quota: Callable[[], dict],
         local_asr,
         updates=None,
+        on_update_copy_last_hotkey: Optional[Callable[[str], tuple[bool, str]]] = None,
+        get_failed_audio: Optional[Callable[[], Optional[dict]]] = None,
+        on_retry_failed: Optional[Callable[[], tuple[bool, str]]] = None,
     ):
         self.on_apply = on_apply
         self.on_desktop_preview = on_desktop_preview
         self.on_hide_desktop_preview = on_hide_desktop_preview
         self.on_reset_cooldown = on_reset_cooldown
         self.on_update_hotkey = on_update_hotkey
+        self.on_update_copy_last_hotkey = on_update_copy_last_hotkey
+        self.get_failed_audio = get_failed_audio
+        self.on_retry_failed = on_retry_failed
         self.get_quota = get_quota
         self.local_asr = local_asr
         self.updates = updates if updates is not None else UpdateManager()
@@ -188,10 +195,12 @@ class WebSettingsServer:
                     if not local_status.get("supported", True):
                         cfg["preferred_mode"] = "live"
                         cfg["local_fallback_enabled"] = False
+                    failed_audio = outer.get_failed_audio() if outer.get_failed_audio else None
                     self._send_json(
                         {
                             "ui": ui,
                             "hotkey": cfg["hotkey"],
+                            "copy_last_hotkey": cfg.get("copy_last_hotkey", ""),
                             "enable_sound": cfg["enable_sound"],
                             "enter_to_confirm": cfg["enter_to_confirm"],
                             "restore_clipboard": cfg["restore_clipboard"],
@@ -206,6 +215,7 @@ class WebSettingsServer:
                             "quota": outer.get_quota(),
                             "local_fallback_enabled": cfg["local_fallback_enabled"],
                             "local_asr": local_status,
+                            "failed_audio": failed_audio,
                         }
                     )
                     return
@@ -298,6 +308,17 @@ class WebSettingsServer:
                             return
                         save_hotkey(hk_res)
 
+                    if "copy_last_hotkey" in body and not retention_only:
+                        new_copy_hk = str(body.get("copy_last_hotkey") or "").strip()
+                        if outer.on_update_copy_last_hotkey is not None:
+                            ok_c, hk_c_res = outer.on_update_copy_last_hotkey(new_copy_hk)
+                            if not ok_c:
+                                self._send_json({"ok": False, "error": hk_c_res}, 400)
+                                return
+                            save_copy_last_hotkey(hk_c_res)
+                        else:
+                            save_copy_last_hotkey(new_copy_hk)
+
                     try:
                         if not retention_only:
                             for key, saver, default in (
@@ -343,7 +364,9 @@ class WebSettingsServer:
                     if not retention_only:
                         outer.on_hide_desktop_preview()
                         outer.on_apply(saved_ui)
-                        result["hotkey"] = load_config()["hotkey"]
+                        latest_cfg = load_config()
+                        result["hotkey"] = latest_cfg["hotkey"]
+                        result["copy_last_hotkey"] = latest_cfg.get("copy_last_hotkey", "")
                     self._send_json(result)
                     return
 
@@ -352,6 +375,32 @@ class WebSettingsServer:
                     if txt:
                         pyperclip.copy(txt)
                     self._send_json({"ok": True})
+                    return
+
+                if parsed.path == "/api/copy_last":
+                    try:
+                        items, _, _ = history_snapshot()
+                    except OSError:
+                        self._send_json({"ok": False, "error": "history_unavailable"}, 500)
+                        return
+                    if not items:
+                        self._send_json({"ok": False, "error": "no_history"}, 404)
+                        return
+                    txt = items[0].get("text", "")
+                    if txt:
+                        pyperclip.copy(txt)
+                    self._send_json({"ok": True, "chars": len(txt)})
+                    return
+
+                if parsed.path == "/api/retry_failed":
+                    if not self._valid_json_post():
+                        self._send_json({"error": "forbidden"}, 403)
+                        return
+                    if outer.on_retry_failed is None:
+                        self._send_json({"ok": False, "message": "当前模式不支持重试"}, 409)
+                        return
+                    ok, msg = outer.on_retry_failed()
+                    self._send_json({"ok": ok, "message": msg}, 202 if ok else 409)
                     return
 
                 if parsed.path == "/api/local_download":

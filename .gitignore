@@ -17,6 +17,8 @@ quota_state.json
 voice_input.log*
 *.log
 .web_settings_profile/
+.recovery/
+*.wav
 local_models/
 models/
 .huggingface/
