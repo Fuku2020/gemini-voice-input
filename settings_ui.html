@@ -1,0 +1,1589 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gemini 语音输入 — 设置中心</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --border: #e5e7eb;
+    --border-soft: #f1f5f9;
+    --ink: #0f172a;
+    --ink-2: #475569;
+    --ink-3: #94a3b8;
+    --accent: #18181b;
+    --accent-hover: #27272a;
+    --emerald: #10b981;
+    --blue: #2563eb;
+    --radius-lg: 16px;
+    --radius-md: 12px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 10px 30px -10px rgba(15, 23, 42, 0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    font-family: "Microsoft YaHei UI", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Left Sidebar */
+  .sidebar {
+    width: 232px;
+    background: rgba(255, 255, 255, 0.88);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 22px 16px 18px;
+    flex-shrink: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 4px 8px 16px;
+  }
+  .brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .brand-name { font-size: 14.5px; font-weight: 700; letter-spacing: -0.2px; color: var(--ink); }
+  .brand-sub { font-size: 11px; color: var(--ink-3); margin-top: 1px; }
+
+  .status-pill {
+    margin: 0 4px 16px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: #f0fdf4;
+    border: 1px solid #dcfce7;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: #15803d;
+    font-weight: 500;
+  }
+  .status-pill.warn { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+    flex-shrink: 0;
+  }
+  .status-pill.warn .status-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
+
+  .nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13px; font-weight: 500; color: var(--ink-2);
+    cursor: pointer;
+    transition: all 0.16s ease;
+    border: none; background: transparent; text-align: left; width: 100%;
+  }
+  .nav-item:hover { background: #f1f5f9; color: var(--ink); }
+  .nav-item.active {
+    background: #18181b; color: #ffffff;
+    box-shadow: 0 4px 12px rgba(24, 24, 27, 0.16);
+  }
+  .nav-item svg { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.85; }
+  .nav-badge {
+    margin-left: auto; font-size: 10.5px; font-weight: 600;
+    padding: 1px 7px; border-radius: 99px;
+    background: #e2e8f0; color: #475569;
+  }
+  .nav-item.active .nav-badge { background: rgba(255,255,255,0.18); color: #fff; }
+
+  .shortcut-card {
+    margin-top: auto;
+    padding: 12px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+  }
+  .shortcut-title { font-size: 11px; color: var(--ink-3); margin-bottom: 7px; }
+  .keycaps { display: flex; align-items: center; gap: 5px; }
+  .kbd {
+    padding: 3px 8px; border-radius: 6px;
+    background: #ffffff; border: 1px solid #cbd5e1;
+    box-shadow: 0 2px 0 #cbd5e1;
+    font-size: 11.5px; font-weight: 700; color: var(--ink);
+    font-family: "Segoe UI", sans-serif;
+  }
+  .shortcut-desc { font-size: 11px; color: var(--ink-2); margin-left: 4px; }
+
+  /* Right Main Area */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100vh;
+  }
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 22px 26px 20px;
+  }
+  .content::-webkit-scrollbar { width: 6px; }
+  .content::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+
+  .page { display: none; animation: fadeIn 0.18s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  .section-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .section-title { font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: -0.2px; }
+  .section-hint { font-size: 12px; color: var(--ink-3); }
+
+  /* Interactive Live Stage */
+  .stage-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 18px;
+  }
+  .stage-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-soft);
+    background: #ffffff;
+  }
+  .stage-label {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 12.5px; font-weight: 600; color: var(--ink);
+  }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #ef4444;
+    animation: pulse 1.6s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+  }
+  .stage-actions { display: flex; align-items: center; gap: 6px; }
+  .mini-btn {
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    color: var(--ink-2);
+    font-size: 11.5px; font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .mini-btn:hover { background: #f1f5f9; color: var(--ink); }
+  .mini-btn.on { background: #18181b; color: #fff; border-color: #18181b; }
+  .mini-btn.on-green { background: #ecfdf5; color: #059669; border-color: #a7f3d0; font-weight: 600; }
+
+  .stage-viewport {
+    min-height: 236px;
+    padding: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.25s ease;
+    position: relative;
+  }
+  .stage-viewport.bg-light {
+    background-color: #eef1f6;
+    background-image: radial-gradient(#d5dce6 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  .stage-viewport.bg-dark {
+    background-color: #16181e;
+    background-image: radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  .stage-viewport.bg-aurora {
+    background: linear-gradient(125deg, #c7d2fe 0%, #e0e7ff 32%, #cffafe 68%, #d1fae5 100%);
+  }
+
+  /* Live Simulated Pill Replica (pixel-matched to overlay.py) */
+  .sim-pill {
+    transition: width 0.16s ease, height 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 0.18s ease, background 0.2s ease, box-shadow 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    max-width: 100%;
+  }
+  .sim-pill.theme-A {
+    background: rgba(255,255,255,0.97);
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+    color: #18181b;
+    --p-muted: #71717a; --p-wave: #27272a; --p-ok-bg: #18181b; --p-div: #f1f5f9;
+  }
+  .sim-pill.theme-B {
+    background: rgba(20,20,25,0.95);
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+    color: #fafafa;
+    --p-muted: #a1a1aa; --p-wave: #34d399; --p-ok-bg: #10b981; --p-div: rgba(255,255,255,0.09);
+  }
+  .sim-pill.theme-C {
+    background: rgba(255,255,255,0.96);
+    border: 1px solid #d4d4d8;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.11);
+    color: #18181b;
+    --p-muted: #71717a; --p-wave: #3f3f46; --p-ok-bg: #18181b; --p-div: #e4e4e7;
+  }
+  .sim-pill.theme-D {
+    background: rgba(245,249,255,0.97);
+    border: 1px solid #bfdbfe;
+    box-shadow: 0 8px 24px rgba(37, 99, 235, 0.14);
+    color: #0f172a;
+    --p-muted: #64748b; --p-wave: #2563eb; --p-ok-bg: #2563eb; --p-div: #dbeafe;
+  }
+
+  .sim-header {
+    display: flex;
+    align-items: center;
+    padding: 0 8px 0 12px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .sim-x {
+    width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--p-muted); font-size: 13px; flex-shrink: 0;
+  }
+  .sim-red-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #ef4444;
+    flex-shrink: 0; display: none;
+  }
+  .sim-pill.theme-C .sim-red-dot { display: block; }
+  .sim-wave {
+    display: flex; align-items: center; gap: 2.5px; height: 18px; flex-shrink: 0;
+  }
+  .sim-bar {
+    width: 2px; border-radius: 99px; background: var(--p-wave);
+    animation: waveBounce 1.1s ease-in-out infinite;
+  }
+  @keyframes waveBounce {
+    0%, 100% { height: 3px; }
+    50% { height: var(--h, 12px); }
+  }
+  .sim-inline-text {
+    flex: 1; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    letter-spacing: 0.1px;
+  }
+  .sim-exp-btn {
+    width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--p-muted); cursor: pointer; flex-shrink: 0;
+    transition: background 0.15s;
+  }
+  .sim-exp-btn:hover { background: rgba(128,128,128,0.14); }
+  .sim-timer {
+    font-size: 11px; color: var(--p-muted); font-variant-numeric: tabular-nums; flex-shrink: 0;
+  }
+  .sim-ok {
+    border-radius: 50%; background: var(--p-ok-bg); color: #fff;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .sim-body {
+    border-top: 1px solid var(--p-div);
+    padding: 10px 15px 12px;
+    line-height: 1.65;
+    overflow: hidden;
+    flex: 1;
+  }
+
+  /* 4 Theme Cards */
+  .theme-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .theme-card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 13px;
+    padding: 11px 11px 10px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    position: relative;
+  }
+  .theme-card:hover { border-color: #94a3b8; transform: translateY(-1px); }
+  .theme-card.active {
+    border-color: #18181b;
+    box-shadow: 0 0 0 2px rgba(24, 24, 27, 0.08), var(--shadow-sm);
+  }
+  .swatch-box {
+    height: 36px; border-radius: 8px; margin-bottom: 9px;
+    display: flex; align-items: center; justify-content: center;
+    background: #eef1f6;
+  }
+  .swatch-box.dark { background: #1c1e26; }
+  .swatch-pill {
+    width: 78%; height: 16px; border-radius: 99px;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 5px;
+  }
+  .tc-title { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+  .tc-desc { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+
+  /* Card Panels */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-sm);
+  }
+  .slider-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px;
+  }
+  .slider-item label {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12.5px; font-weight: 500; color: var(--ink-2);
+    margin-bottom: 7px;
+  }
+  .val-chip {
+    font-size: 11px; font-weight: 700; color: var(--ink);
+    background: #f1f5f9; padding: 2px 8px; border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 5px; border-radius: 99px;
+    background: #e2e8f0; outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #18181b; border: 2.5px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+    transition: transform 0.12s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.14); }
+
+  /* Modern iOS Toggles */
+  .toggle-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px;
+  }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .toggle-title { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .toggle-sub { font-size: 11px; color: var(--ink-3); margin-top: 1px; }
+  .switch {
+    position: relative; width: 38px; height: 22px; flex-shrink: 0; cursor: pointer;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider-sw {
+    position: absolute; inset: 0; background: #cbd5e1; border-radius: 99px;
+    transition: 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .slider-sw::before {
+    content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    transition: 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .switch input:checked + .slider-sw { background: #18181b; }
+  .switch input:checked + .slider-sw::before { transform: translateX(16px); }
+
+  /* History List */
+  .search-input {
+    width: 100%; padding: 9px 13px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface);
+    font-size: 13px; font-family: inherit; outline: none; margin-bottom: 12px;
+    user-select: text;
+  }
+  .search-input:focus { border-color: #18181b; }
+  .hist-list { display: flex; flex-direction: column; gap: 10px; }
+  .hist-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 13px; padding: 13px 15px;
+    transition: border-color 0.15s;
+  }
+  .hist-card:hover { border-color: #cbd5e1; }
+  .hist-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--ink-3); margin-bottom: 6px;
+  }
+  .hist-tag {
+    background: #f1f5f9; color: #475569; padding: 2px 7px; border-radius: 6px;
+    font-weight: 600; font-size: 10.5px;
+  }
+  .hist-text {
+    font-size: 13px; color: var(--ink); line-height: 1.6;
+    user-select: text; word-break: break-word;
+  }
+  .empty-state {
+    text-align: center; padding: 64px 20px; color: var(--ink-3); font-size: 13px;
+  }
+
+  /* Advanced Tab */
+  .radio-card {
+    display: flex; align-items: flex-start; gap: 11px;
+    padding: 12px 14px; border-radius: 12px;
+    border: 1.5px solid var(--border); cursor: pointer;
+    margin-bottom: 10px; transition: all 0.15s;
+  }
+  .radio-card:last-child { margin-bottom: 0; }
+  .radio-card.active { border-color: #18181b; background: #fafafa; }
+  .radio-dot {
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid #cbd5e1; margin-top: 2px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .radio-card.active .radio-dot { border-color: #18181b; }
+  .radio-card.active .radio-dot::after {
+    content: ""; width: 8px; height: 8px; border-radius: 50%; background: #18181b;
+  }
+  .tier-flow {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    margin-top: 8px; font-size: 11px;
+  }
+  .tier-chip {
+    background: #f1f5f9; color: #334155; padding: 3px 8px; border-radius: 6px; font-weight: 600;
+  }
+  .tier-chip.primary { background: #ecfdf5; color: #059669; }
+  .key-wrap { display: flex; gap: 8px; margin-top: 8px; }
+  .key-input {
+    flex: 1; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: #f8fafc;
+    font-family: Consolas, monospace; font-size: 12.5px; outline: none;
+    user-select: text;
+  }
+  .key-input:focus { border-color: #18181b; background: #fff; }
+  .diag-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+  /* Footer Bar */
+  .footer {
+    background: rgba(255,255,255,0.92);
+    border-top: 1px solid var(--border);
+    padding: 13px 26px;
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .btn {
+    border: none; border-radius: 10px; padding: 8px 16px;
+    font-size: 12.5px; font-weight: 600; font-family: inherit;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .btn-ghost { background: transparent; color: var(--ink-2); border: 1px solid var(--border); }
+  .btn-ghost:hover { background: #f1f5f9; color: var(--ink); }
+  .btn-primary {
+    background: #18181b; color: #ffffff;
+    box-shadow: 0 4px 12px rgba(24, 24, 27, 0.18);
+  }
+  .btn-primary:hover { background: #27272a; transform: translateY(-0.5px); }
+
+  /* Floating Toast */
+  .toast {
+    position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%) translateY(12px);
+    background: #18181b; color: #fff; padding: 9px 18px; border-radius: 99px;
+    font-size: 12.5px; font-weight: 500; box-shadow: 0 10px 24px rgba(0,0,0,0.22);
+    opacity: 0; pointer-events: none; transition: all 0.22s ease; z-index: 999;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.error { background: #dc2626; }
+
+  /* Click-to-record Hotkey Bar */
+  .hotkey-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding-bottom: 13px; margin-bottom: 13px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .hotkey-recorder {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 14px; border-radius: 10px;
+    border: 1.5px solid var(--border); background: #f8fafc;
+    cursor: pointer; transition: all 0.16s ease; min-width: 170px; justify-content: center;
+  }
+  .hotkey-recorder:hover { border-color: #94a3b8; background: #ffffff; }
+  .hotkey-recorder.recording {
+    border-color: #2563eb; background: #eff6ff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    color: #1d4ed8; font-size: 12px; font-weight: 600;
+  }
+
+  /* Quota Dashboard */
+  .quota-summary {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 14px; border-radius: 11px; background: #f8fafc;
+    border: 1px solid var(--border-soft); margin-bottom: 12px;
+    font-size: 12px;
+  }
+  .quota-row { margin-bottom: 11px; }
+  .quota-row:last-child { margin-bottom: 0; }
+  .quota-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; margin-bottom: 5px;
+  }
+  .quota-bar-track {
+    height: 7px; border-radius: 99px; background: #e2e8f0; overflow: hidden;
+  }
+  .quota-bar-fill {
+    height: 100%; border-radius: 99px; background: #10b981; transition: width 0.3s ease;
+  }
+  .quota-bar-fill.warn { background: #f59e0b; }
+  .quota-bar-fill.danger { background: #ef4444; }
+  .badge-status {
+    font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 99px;
+    background: #ecfdf5; color: #059669;
+  }
+  .badge-status.cooldown { background: #fffbeb; color: #d97706; }
+  .badge-status.exhausted { background: #fef2f2; color: #dc2626; }
+  .local-select {
+    padding: 7px 10px; border-radius: 9px; border: 1px solid var(--border);
+    background: #f8fafc; font-family: inherit; font-size: 12.5px; color: var(--ink);
+    outline: none;
+  }
+  #appVersion { white-space: nowrap; }
+  .update-summary { gap: 8px; flex-wrap: wrap; }
+  .update-notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em;
+    overflow-y: auto; margin-top: 10px; user-select: text; }
+  #updateProgress { margin-top: 10px; }
+  #updatePanel button:disabled { opacity: .5; cursor: default; transform: none; }
+  @media (max-width: 600px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
+    .brand { padding: 0 0 6px; }
+    .sidebar .status-pill, .sidebar .shortcut-card { display: none; }
+    .nav { flex-direction: row; gap: 3px; }
+    .nav-item { justify-content: center; padding: 7px 3px; font-size: 11px; gap: 3px; white-space: nowrap; }
+    .nav-item svg { display: none; }
+    .nav-badge { padding: 1px 4px; }
+    .main { height: auto; min-height: 0; }
+    .content { padding: 12px; }
+    .footer { padding: 8px 12px; gap: 8px; }
+    .topbar, .section-head, .quota-summary { flex-wrap: wrap; }
+    .key-input, .local-select { min-width: 0; max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="2" width="6" height="11" rx="3"/>
+          <path d="M5 10a7 7 0 0 0 14 0"/>
+          <line x1="12" y1="17" x2="12" y2="21"/>
+          <line x1="8" y1="21" x2="16" y2="21"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">Gemini Voice</div>
+        <div class="brand-sub">全局 AI 语音输入 <span class="nav-badge" id="appVersion" hidden></span></div>
+      </div>
+    </div>
+
+    <div class="status-pill" id="statusPill">
+      <span class="status-dot"></span>
+      <span id="statusText">加载状态中…</span>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-tab="appearance">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        外观与悬浮窗
+      </button>
+      <button class="nav-item" data-tab="history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        最近转写
+        <span class="nav-badge" id="histBadge">0</span>
+      </button>
+      <button class="nav-item" data-tab="advanced">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        引擎与高级
+        <span class="nav-badge" id="updateBadge" hidden>有新版</span>
+      </button>
+    </nav>
+
+    <div class="shortcut-card" id="sidebarShortcutCard" style="cursor:pointer" title="点击修改快捷键">
+      <div class="shortcut-title">全局呼出快捷键（点击修改）</div>
+      <div class="keycaps" id="sidebarKeycaps">
+        <span class="kbd">Alt</span>
+        <span style="color:#94a3b8;font-size:11px">+</span>
+        <span class="kbd">E</span>
+        <span class="shortcut-desc">开始 / 结束</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="main">
+    <div class="content">
+      <!-- PAGE 1: APPEARANCE -->
+      <section class="page active" id="page-appearance">
+        <div class="stage-card">
+          <div class="stage-toolbar">
+            <div class="stage-label">
+              <span class="live-dot"></span>
+              实时交互预览舞台
+            </div>
+            <div class="stage-actions">
+              <button class="mini-btn" id="btnBgCycle">背景：浅色</button>
+              <button class="mini-btn" id="btnStageExp">展开全文态</button>
+              <button class="mini-btn" id="btnDeskPreview">桌面真机试看</button>
+            </div>
+          </div>
+          <div class="stage-viewport bg-light" id="stageViewport">
+            <div class="sim-pill theme-A" id="simPill">
+              <div class="sim-header" id="simHeader">
+                <div class="sim-x">✕</div>
+                <div class="sim-red-dot"></div>
+                <div class="sim-wave" id="simWave"></div>
+                <div class="sim-inline-text" id="simInlineText">今天把悬浮框设计得更精致、更丝滑…</div>
+                <div class="sim-exp-btn" id="simExpToggle" title="展开 / 收起全文">
+                  <svg id="simChevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+                <div class="sim-timer">0:08</div>
+                <div class="sim-ok" id="simOk">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+              </div>
+              <div class="sim-body" id="simBody" style="display:none;">
+                这是一段实时语音转写预览文字，点击右侧展开按钮或双击文本框，即可在紧凑胶囊与多行全文卡片之间丝滑切换。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <span class="section-title">主题风格</span>
+          <span class="section-hint">点击卡片立即切换配色与推荐比例</span>
+        </div>
+        <div class="theme-grid" id="themeGrid">
+          <div class="theme-card active" data-theme="A">
+            <div class="swatch-box">
+              <div class="swatch-pill" style="background:#fff;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(0,0,0,0.08)">
+                <span style="width:18px;height:3px;background:#27272a;border-radius:9px"></span>
+                <span style="width:9px;height:9px;background:#18181b;border-radius:50%"></span>
+              </div>
+            </div>
+            <div class="tc-title">极简纯白</div>
+            <div class="tc-desc">Orca 原味紧凑风</div>
+          </div>
+
+          <div class="theme-card" data-theme="B">
+            <div class="swatch-box dark">
+              <div class="swatch-pill" style="background:#141419;border:1px solid rgba(255,255,255,0.18)">
+                <span style="width:18px;height:3px;background:#34d399;border-radius:9px"></span>
+                <span style="width:9px;height:9px;background:#10b981;border-radius:50%"></span>
+              </div>
+            </div>
+            <div class="tc-title">深空灵动岛</div>
+            <div class="tc-desc">暗黑磨砂 · 翠绿声波</div>
+          </div>
+
+          <div class="theme-card" data-theme="C">
+            <div class="swatch-box">
+              <div class="swatch-pill" style="width:64%;height:13px;background:#fff;border:1px solid #d4d4d8">
+                <span style="width:5px;height:5px;background:#ef4444;border-radius:50%"></span>
+                <span style="width:7px;height:7px;background:#18181b;border-radius:50%"></span>
+              </div>
+            </div>
+            <div class="tc-title">超迷你胶囊</div>
+            <div class="tc-desc">极窄无扰 · 红点呼吸</div>
+          </div>
+
+          <div class="theme-card" data-theme="D">
+            <div class="swatch-box" style="background:linear-gradient(135deg,#e0e7ff,#dbeafe)">
+              <div class="swatch-pill" style="background:#f5f9ff;border:1px solid #bfdbfe">
+                <span style="width:18px;height:3px;background:#2563eb;border-radius:9px"></span>
+                <span style="width:9px;height:9px;background:#2563eb;border-radius:50%"></span>
+              </div>
+            </div>
+            <div class="tc-title">冰川流光</div>
+            <div class="tc-desc">清透蓝调 · 视觉柔和</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="slider-grid">
+            <div class="slider-item">
+              <label>胶囊宽度 <span class="val-chip" id="valWidth">360 px</span></label>
+              <input type="range" id="rngWidth" min="260" max="640" step="2" value="360" />
+            </div>
+            <div class="slider-item">
+              <label>单行高度 <span class="val-chip" id="valHeight">38 px</span></label>
+              <input type="range" id="rngHeight" min="30" max="56" step="1" value="38" />
+            </div>
+            <div class="slider-item">
+              <label>展开全文高度 <span class="val-chip" id="valExpH">148 px</span></label>
+              <input type="range" id="rngExpH" min="96" max="280" step="2" value="148" />
+            </div>
+            <div class="slider-item">
+              <label>文字字号 <span class="val-chip" id="valFont">12 pt</span></label>
+              <input type="range" id="rngFont" min="10" max="18" step="1" value="12" />
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="hotkey-bar">
+            <div>
+              <div class="toggle-title">全局录音快捷键</div>
+              <div class="toggle-sub">点击右侧按键框后，直接按下你想设定的组合键（如 Alt+E、F9、Ctrl+Shift+Space）</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="hotkey-recorder" id="hotkeyRecorder" tabindex="0"></div>
+              <button class="mini-btn" id="btnResetHotkey" title="恢复为 Alt+E">默认</button>
+            </div>
+          </div>
+          <div class="toggle-grid">
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-title">文字增多自动换行增高</div>
+                <div class="toggle-sub">说 2 行显 2 行、3 行显 3 行，关闭则保持单行</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="chkAutoGrow" /><span class="slider-sw"></span></label>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-title">录音时默认展开全文</div>
+                <div class="toggle-sub">开启后一开始就以固定大卡片显示</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="chkDefExp" /><span class="slider-sw"></span></label>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-title">开机自动静默启动</div>
+                <div class="toggle-sub">随 Windows 启动常驻右下角</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="chkAutostart" /><span class="slider-sw"></span></label>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-title">粘贴后恢复原剪贴板</div>
+                <div class="toggle-sub">不覆盖你原本复制的内容</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="chkClip" /><span class="slider-sw"></span></label>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-title">录音时按回车结束上屏</div>
+                <div class="toggle-sub">录音中按 Enter 确认上屏，Esc 取消</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="chkEnterConfirm" /><span class="slider-sw"></span></label>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-title">开启录音提示音</div>
+                <div class="toggle-sub">已有悬浮窗，一般建议关闭</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="chkSound" /><span class="slider-sw"></span></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 2: HISTORY -->
+      <section class="page" id="page-history">
+        <div class="section-head">
+          <span class="section-title">最近转写记录</span>
+          <span class="section-hint">自动保留最近 20 条，焦点点偏永不丢字</span>
+        </div>
+        <input type="text" class="search-input" id="histSearch" placeholder="搜索历史转写内容…" />
+        <div class="hist-list" id="histList"></div>
+      </section>
+
+      <!-- PAGE 3: ADVANCED -->
+      <section class="page" id="page-advanced">
+        <div class="section-head" id="updateHeading">
+          <span class="section-title">版本与软件更新</span>
+          <span class="section-hint">更新会保留本机设置、历史和离线模型</span>
+        </div>
+        <div class="panel" id="updatePanel" aria-labelledby="updateHeading">
+          <div class="quota-summary update-summary">
+            <strong id="currentVersionText">当前版本 —</strong>
+            <span class="badge-status" id="offeredVersionText" hidden></span>
+          </div>
+          <div class="toggle-sub" id="updateMessage" role="status"></div>
+          <div class="diag-row">
+            <button class="btn btn-ghost" id="btnCheckUpdate" type="button">检查更新</button>
+            <button class="btn btn-primary" id="btnApplyUpdate" type="button" disabled>一键升级</button>
+          </div>
+          <div id="updateProgress" class="quota-bar-track" role="progressbar" aria-label="升级进度"
+               aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+            <div id="updateProgressFill" class="quota-bar-fill" style="width:0%"></div>
+          </div>
+          <div class="toggle-sub update-notes" id="updateNotes" hidden></div>
+        </div>
+
+        <div class="section-head">
+          <span class="section-title">实时额度监控</span>
+          <span class="section-hint" id="quotaResetHint">按太平洋时间午夜重置周期统计</span>
+        </div>
+        <div class="panel">
+          <div class="quota-summary">
+            <div>
+              <strong id="quotaTotalSummary">今日剩余 -- / -- 次</strong>
+              <span style="color:#64748b;margin-left:8px;" id="quotaUsedSummary">已用 0 次</span>
+            </div>
+            <div style="color:#2563eb;font-weight:600;" id="quotaCountdown">距离刷新 --</div>
+          </div>
+          <div id="quotaRows"></div>
+          <div class="toggle-sub" style="margin-top:10px;">
+            注：基于本机调用记录按谷歌官方免费层日额度估算（如已切至 AI Studio 付费额度，则无 300 次/天限制）。
+          </div>
+        </div>
+
+        <div class="section-head">
+          <span class="section-title">语音识别引擎</span>
+          <span class="section-hint">免费三级自动兜底 · 两段式智能冷却</span>
+        </div>
+        <div class="panel">
+          <div class="radio-card active" data-mode="live">
+            <div class="radio-dot"></div>
+            <div>
+              <div class="toggle-title">实时流优先（推荐）</div>
+              <div class="toggle-sub">说话同时边推流边出字，结束即粘贴；遇 429 自动无感切到 Flash-Lite</div>
+              <div class="tier-flow">
+                <span class="tier-chip primary">1. Transcribe 1 (300/天)</span>
+                <span style="color:#94a3b8">→</span>
+                <span class="tier-chip">2. 3.5 Flash-Lite (500/天)</span>
+                <span style="color:#94a3b8">→</span>
+                <span class="tier-chip">3. 3.1 Flash-Lite (500/天)</span>
+                <span style="color:#94a3b8">→</span>
+                <span class="tier-chip">4. 本地离线(可选)</span>
+              </div>
+            </div>
+          </div>
+          <div class="radio-card" data-mode="batch">
+            <div class="radio-dot"></div>
+            <div>
+              <div class="toggle-title">润色批处理模式</div>
+              <div class="toggle-sub">说完后由 Flash-Lite 整句转写并深度去口癖、补标点，适合长段落口述</div>
+            </div>
+          </div>
+          <div class="radio-card" data-mode="local">
+            <div class="radio-dot"></div>
+            <div>
+              <div class="toggle-title">纯本地离线模式（零网络 / 零 API Key）</div>
+              <div class="toggle-sub">完全在本地 CPU 运行，需先在下方按需下载离线模型（默认不下载）</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <span class="section-title">本地离线语音兜底（可选）</span>
+          <span class="section-hint">默认不下载，按需一键安装</span>
+        </div>
+        <div class="panel">
+          <div class="toggle-row" style="margin-bottom:12px;">
+            <div>
+              <div class="toggle-title">云端限流或断网时自动切到本地离线模型</div>
+              <div class="toggle-sub" id="localStatusText">状态：未下载（0 MB 占用）</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="chkLocalFallback" /><span class="slider-sw"></span></label>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <select class="local-select" id="selLocalModel">
+              <option value="base">Faster-Whisper Base（轻量极速 · ~145 MB）</option>
+              <option value="small">Faster-Whisper Small（高准确度 · ~480 MB）</option>
+            </select>
+            <button class="btn btn-primary" id="btnDownloadLocal">下载并启用本地模型</button>
+          </div>
+          <div class="toggle-sub" id="localProgressText" style="margin-top:8px;color:#2563eb;display:none;"></div>
+        </div>
+
+        <div class="section-head">
+          <span class="section-title">Google AI Studio API Key</span>
+          <span class="section-hint">仅保存在本机 .env 文件中</span>
+        </div>
+        <div class="panel">
+          <div class="key-wrap">
+            <input type="password" class="key-input" id="inpApiKey" placeholder="粘贴你的 GEMINI_API_KEY…" />
+            <button class="btn btn-ghost" id="btnToggleKey">显示</button>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <span class="section-title">维护与诊断</span>
+        </div>
+        <div class="panel">
+          <div class="toggle-sub">日常无需操作；如模型被临时冷却或需要手动配置代理，可在此快速处理。</div>
+          <div class="diag-row">
+            <button class="btn btn-ghost" id="btnResetCd">重置限流冷却</button>
+            <button class="btn btn-ghost" id="btnOpenEnv">打开 .env 配置文件</button>
+            <button class="btn btn-ghost" id="btnOpenLog">查看运行日志</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Sticky Footer -->
+    <footer class="footer">
+      <button class="btn btn-ghost" id="btnResetDefault">恢复默认外观</button>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button class="btn btn-primary" id="btnSave">保存并立即生效</button>
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const TOKEN = new URLSearchParams(location.search).get("token") || "";
+const PRESETS = {
+  A: { width: 360, height: 38, expanded_height: 148, font_size: 12 },
+  B: { width: 360, height: 38, expanded_height: 148, font_size: 12 },
+  C: { width: 296, height: 32, expanded_height: 132, font_size: 11 },
+  D: { width: 372, height: 40, expanded_height: 152, font_size: 12 },
+};
+const state = {
+  theme: "A", width: 360, height: 38, expanded_height: 180, font_size: 12,
+  default_expanded: false, auto_grow: true, hotkey: "Alt+E", enable_sound: false, enter_to_confirm: true, restore_clipboard: true,
+  autostart: true, preferred_mode: "live", api_key: "",
+  local_fallback_enabled: false, local_asr_model: "base", local_asr: null, quota: null,
+  stageBg: 0, // 0=light, 1=dark, 2=aurora
+  stageExpanded: false,
+  desktopPreview: false,
+  recordingHotkey: false,
+  history: [],
+};
+
+async function api(path, body = null) {
+  const opts = {
+    method: body ? "POST" : "GET",
+    headers: { "X-Auth-Token": TOKEN, "Content-Type": "application/json" },
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(path, opts);
+  return res.json();
+}
+
+const updateMessages = {
+  idle: "可以手动检查更新。",
+  unconfigured: "尚未配置更新源，可继续使用当前版本。",
+  checking: "正在检查更新…",
+  available: "发现新版本，请先查看更新说明。",
+  current: "已是当前更新源的最新版本。",
+  rate_limited: "更新源访问受限，请稍后再试。",
+  network_unavailable: "暂时无法连接更新源，请稍后再试。",
+  invalid_config: "更新源配置不正确。",
+  invalid_feed: "无法读取更新源的版本信息。",
+  invalid_url: "更新源或下载地址不符合安全要求。",
+  untrusted_origin: "下载来源未通过验证。",
+  preparing: "正在准备更新…",
+  preflight: "正在检查代码和已保存的文件…",
+  downloading: "正在下载并验证安装包…",
+  restarting: "正在退出并重新启动，请稍候。",
+  app_busy: "正在录音、转写或下载模型。结束后可重试。",
+  digest_mismatch: "下载文件校验失败，已保留当前版本。",
+  dirty_tree: "项目目录还有未提交的改动，请先处理后再重试。",
+  ignored_collision: "新版文件与现有资料冲突，更新已取消。",
+  no_upstream: "这个源码目录没有配置跟踪分支。",
+  git_required: "源码更新需要 Git 仓库。",
+  modified_program_files: "程序文件已被修改，更新已取消。",
+  updated: "软件已更新，本机资料仍在原处。",
+  restored: "上次更新未完成，已恢复旧版。",
+  recovery_required: "更新需要手动恢复，请参照 README。",
+};
+let updateRequest = false;
+let updateReconnecting = false;
+async function refreshUpdates() {
+  try {
+    const [info, job] = await Promise.all([api("/api/version"), api("/api/update/status")]);
+    if (!info.version || !job.state) return;
+    const badge = document.getElementById("appVersion");
+    badge.textContent = "v" + info.version;
+    badge.hidden = false;
+    document.getElementById("currentVersionText").textContent =
+      "当前版本 v" + info.version + " · " + (info.mode === "portable" ? "绿色版" : "源码运行");
+    const offer = info.available;
+    const offered = document.getElementById("offeredVersionText");
+    offered.hidden = !offer;
+    offered.textContent = offer ? "新版本 v" + offer.version : "";
+    document.getElementById("updateBadge").hidden = !offer;
+    const notes = document.getElementById("updateNotes");
+    notes.textContent = offer ? (offer.notes || "该版本未提供更新说明。") : "";
+    notes.hidden = !offer;
+    const busy = job.progress > 0;
+    updateReconnecting = job.state === "restarting";
+    const phase = job.state === "idle" ? (job.previous || info.check.state) : job.state;
+    const msg = updateMessages[phase] || "本次更新未完成，原版本仍可使用。";
+    document.getElementById("updateMessage").textContent = offer && info.mode === "portable" && !offer.asset_verified
+      ? "这个版本缺少可验证的绿色版安装包。"
+      : msg;
+    document.getElementById("btnCheckUpdate").disabled = updateRequest || busy || info.check.state === "checking";
+    document.getElementById("btnApplyUpdate").disabled = updateRequest || busy ||
+      info.check.state === "checking" || !offer || (info.mode === "portable" && !offer.asset_verified);
+    const progress = document.getElementById("updateProgress");
+    const pct = Math.min(100, Math.max(0, Number(job.progress) || 0));
+    progress.hidden = !busy;
+    progress.setAttribute("aria-valuenow", pct);
+    document.getElementById("updateProgressFill").style.width = pct + "%";
+  } catch {
+    if (updateReconnecting) {
+      document.getElementById("updateMessage").textContent = "软件正在重启，完成后请从托盘重新打开设置中心。";
+    }
+  }
+}
+
+async function requestUpdate(path) {
+  if (updateRequest) return;
+  updateRequest = true;
+  try {
+    const result = await api(path, {});
+    if (!result.ok) showToast("当前无法开始此操作，请稍候再试", true);
+  } catch {
+    showToast("未连接到本机设置中心", true);
+  } finally {
+    updateRequest = false;
+    refreshUpdates();
+  }
+}
+document.getElementById("btnCheckUpdate").onclick = () => requestUpdate("/api/update/check");
+document.getElementById("btnApplyUpdate").onclick = () => requestUpdate("/api/update/apply");
+refreshUpdates();
+setInterval(refreshUpdates, 1500);
+
+function showToast(msg, isError = false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.toggle("error", isError);
+  el.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove("show"), isError ? 3200 : 2000);
+}
+
+function renderKeycapsHtml(spec) {
+  const parts = (spec || "Alt+E").split("+").filter(Boolean);
+  return parts.map(p => `<span class="kbd">${p}</span>`).join('<span style="color:#94a3b8;font-size:11px">+</span>');
+}
+
+function renderHotkeyUI() {
+  const rec = document.getElementById("hotkeyRecorder");
+  if (state.recordingHotkey) {
+    rec.classList.add("recording");
+    rec.innerHTML = "请按下新快捷键… (Esc 取消)";
+  } else {
+    rec.classList.remove("recording");
+    rec.innerHTML = renderKeycapsHtml(state.hotkey);
+  }
+  document.getElementById("sidebarKeycaps").innerHTML =
+    renderKeycapsHtml(state.hotkey) + '<span class="shortcut-desc">开始 / 结束</span>';
+}
+
+function eventToHotkeySpec(e) {
+  const mods = [];
+  if (e.ctrlKey) mods.push("Ctrl");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  if (e.metaKey) mods.push("Win");
+
+  const code = e.code || "";
+  if (["ControlLeft","ControlRight","AltLeft","AltRight","ShiftLeft","ShiftRight","MetaLeft","MetaRight"].includes(code)) {
+    return null; // Wait for main key
+  }
+  let key = null;
+  if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
+  else if (/^Digit[0-9]$/.test(code)) key = code.slice(5);
+  else if (/^F([1-9]|1[0-2])$/.test(code)) key = code;
+  else if (code === "Space") key = "Space";
+  else if (code === "Tab") key = "Tab";
+  else if (code === "CapsLock") key = "CapsLock";
+  else if (code === "Insert") key = "Insert";
+  else if (code === "Home") key = "Home";
+  else if (code === "End") key = "End";
+  else if (code === "PageUp") key = "PageUp";
+  else if (code === "PageDown") key = "PageDown";
+  else if (code === "Pause") key = "Pause";
+  else if (code === "Backquote") key = "`";
+  else if (code === "Minus") key = "-";
+  else if (code === "Equal") key = "=";
+  else if (code === "BracketLeft") key = "[";
+  else if (code === "BracketRight") key = "]";
+  else if (code === "Semicolon") key = ";";
+  else if (code === "Quote") key = "'";
+  else if (code === "Comma") key = ",";
+  else if (code === "Period") key = ".";
+  else if (code === "Slash") key = "/";
+  else if (code === "Backslash") key = "\\";
+
+  if (!key) return { error: "暂不支持该按键，请换一个组合键" };
+  const soloOk = /^F([1-9]|1[0-2])$/.test(key) || ["Insert","Pause","CapsLock"].includes(key);
+  if (mods.length === 0 && !soloOk) {
+    return { error: "普通按键需要搭配 Alt / Ctrl / Shift（功能键 F1~F12 可单键）" };
+  }
+  return { spec: [...mods, key].join("+") };
+}
+
+// Build animated waveform bars
+function buildWaveBars(count) {
+  const wrap = document.getElementById("simWave");
+  wrap.innerHTML = "";
+  const heights = [6, 11, 14, 9, 13, 8, 12, 6];
+  for (let i = 0; i < count; i++) {
+    const b = document.createElement("div");
+    b.className = "sim-bar";
+    b.style.setProperty("--h", heights[i % heights.length] + "px");
+    b.style.animationDelay = (i * 0.11).toFixed(2) + "s";
+    wrap.appendChild(b);
+  }
+}
+
+let deskSyncTimer = null;
+function renderPreview(syncDesktop = true) {
+  const pill = document.getElementById("simPill");
+  const hdr = document.getElementById("simHeader");
+  const body = document.getElementById("simBody");
+  const inlineTxt = document.getElementById("simInlineText");
+  const ok = document.getElementById("simOk");
+  const chev = document.getElementById("simChevron");
+
+  pill.className = "sim-pill theme-" + state.theme;
+  const barCount = state.theme === "C" ? 6 : 8;
+  if (document.getElementById("simWave").children.length !== barCount) {
+    buildWaveBars(barCount);
+  }
+
+  const exp = state.stageExpanded;
+  const w = exp ? Math.max(state.width, 440) : state.width;
+  const h = exp ? Math.max(state.expanded_height, state.height + 64) : state.height;
+
+  pill.style.width = w + "px";
+  pill.style.height = h + "px";
+  pill.style.borderRadius = exp ? "18px" : Math.round(state.height / 2) + "px";
+
+  hdr.style.height = state.height + "px";
+  const okSize = Math.min(24, Math.max(18, state.height - 12));
+  ok.style.width = okSize + "px";
+  ok.style.height = okSize + "px";
+
+  inlineTxt.style.fontSize = (exp ? Math.max(10, state.font_size - 1) : state.font_size) + "px";
+  inlineTxt.style.color = exp ? "var(--p-muted)" : "inherit";
+  inlineTxt.textContent = exp ? "实时转写全文" : "今天把悬浮框设计得更精致、更丝滑…";
+
+  body.style.display = exp ? "block" : "none";
+  body.style.fontSize = state.font_size + "px";
+  chev.style.transform = exp ? "rotate(180deg)" : "rotate(0deg)";
+
+  // Sync stage expand button style
+  const bExp = document.getElementById("btnStageExp");
+  bExp.textContent = exp ? "收起单行态" : "展开全文态";
+  bExp.classList.toggle("on", exp);
+
+  if (syncDesktop && state.desktopPreview) {
+    clearTimeout(deskSyncTimer);
+    deskSyncTimer = setTimeout(() => {
+      api("/api/preview", { ui: collectUi(), expanded: state.stageExpanded });
+    }, 45);
+  }
+}
+
+function collectUi() {
+  return {
+    theme: state.theme,
+    width: state.width,
+    height: state.height,
+    expanded_height: state.expanded_height,
+    font_size: state.font_size,
+    default_expanded: state.default_expanded,
+    auto_grow: state.auto_grow,
+  };
+}
+
+function syncControlsFromState() {
+  document.querySelectorAll(".theme-card").forEach(c => {
+    c.classList.toggle("active", c.dataset.theme === state.theme);
+  });
+  document.getElementById("rngWidth").value = state.width;
+  document.getElementById("valWidth").textContent = state.width + " px";
+  document.getElementById("rngHeight").value = state.height;
+  document.getElementById("valHeight").textContent = state.height + " px";
+  document.getElementById("rngExpH").value = state.expanded_height;
+  document.getElementById("valExpH").textContent = state.expanded_height + " px";
+  document.getElementById("rngFont").value = state.font_size;
+  document.getElementById("valFont").textContent = state.font_size + " pt";
+  document.getElementById("chkAutoGrow").checked = state.auto_grow;
+  document.getElementById("chkDefExp").checked = state.default_expanded;
+  document.getElementById("chkAutostart").checked = state.autostart;
+  document.getElementById("chkClip").checked = state.restore_clipboard;
+  document.getElementById("chkEnterConfirm").checked = state.enter_to_confirm;
+  document.getElementById("chkSound").checked = state.enable_sound;
+  document.getElementById("inpApiKey").value = state.api_key;
+  document.getElementById("chkLocalFallback").checked = state.local_fallback_enabled;
+  document.getElementById("selLocalModel").value = state.local_asr_model || "base";
+  document.querySelectorAll(".radio-card").forEach(c => {
+    c.classList.toggle("active", c.dataset.mode === state.preferred_mode);
+  });
+  renderHotkeyUI();
+  renderQuotaDashboard();
+  renderLocalStatus();
+}
+
+function renderQuotaDashboard() {
+  const q = state.quota;
+  if (!q) return;
+  document.getElementById("quotaTotalSummary").textContent =
+    `免费链路今日剩余 ${q.total_remaining} / ${q.total_limit} 次`;
+  document.getElementById("quotaUsedSummary").textContent = `已用 ${q.total_used} 次`;
+  document.getElementById("quotaCountdown").textContent =
+    `预计 ${q.next_reset_label} 重置（剩 ${q.countdown_label}）`;
+  document.getElementById("quotaResetHint").textContent = `统计周期 (PT): ${q.pt_date}`;
+
+  const wrap = document.getElementById("quotaRows");
+  wrap.innerHTML = (q.models || []).map(m => {
+    const fillCls = m.status === "exhausted" || m.pct >= 90 ? "danger" : (m.status === "cooldown" || m.pct >= 70 ? "warn" : "");
+    const stCls = m.status === "exhausted" ? "exhausted" : (m.status === "cooldown" ? "cooldown" : "");
+    return `
+      <div class="quota-row">
+        <div class="quota-meta">
+          <span style="font-weight:600;color:#1e293b;">${m.name}</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="badge-status ${stCls}">${m.status_label}</span>
+            <span style="color:#475569;font-variant-numeric:tabular-nums;">已用 ${m.used} / ${m.limit}（剩 ${m.remaining}）</span>
+          </div>
+        </div>
+        <div class="quota-bar-track">
+          <div class="quota-bar-fill ${fillCls}" style="width:${Math.max(m.used > 0 ? 2 : 0, m.pct)}%"></div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+let localPollTimer = null;
+function renderLocalStatus() {
+  const la = state.local_asr;
+  if (!la) return;
+  const stEl = document.getElementById("localStatusText");
+  const progEl = document.getElementById("localProgressText");
+  const btn = document.getElementById("btnDownloadLocal");
+  const sel = state.local_asr_model || "base";
+  const readySet = new Set(la.ready_models || []);
+  const isReady = la.pkg_installed && readySet.has(sel);
+
+  if (la.downloading) {
+    stEl.textContent = "状态：后台下载安装中…";
+    progEl.style.display = "block";
+    progEl.style.color = "#2563eb";
+    progEl.textContent = la.progress_msg || "正在下载…";
+    btn.disabled = true;
+    btn.textContent = "下载中…";
+    if (!localPollTimer) {
+      localPollTimer = setInterval(async () => {
+        state.local_asr = await api("/api/local_status");
+        renderLocalStatus();
+      }, 1500);
+    }
+  } else {
+    if (localPollTimer) { clearInterval(localPollTimer); localPollTimer = null; }
+    btn.disabled = false;
+    if (la.error) {
+      stEl.textContent = "状态：上次下载出错";
+      progEl.style.display = "block";
+      progEl.style.color = "#dc2626";
+      progEl.textContent = "错误：" + la.error;
+      btn.textContent = "重试下载";
+    } else if (isReady) {
+      stEl.textContent = `状态：已就绪（Faster-Whisper ${sel.toUpperCase()} 可随时离线兜底）`;
+      progEl.style.display = la.progress_msg ? "block" : "none";
+      progEl.style.color = "#059669";
+      progEl.textContent = la.progress_msg || "";
+      btn.textContent = "已下载 ✓";
+    } else {
+      stEl.textContent = "状态：未下载（默认不下载，0 MB 磁盘占用）";
+      progEl.style.display = "none";
+      btn.textContent = "下载并启用本地模型";
+    }
+  }
+}
+
+function renderHistory(filter = "") {
+  const list = document.getElementById("histList");
+  const q = filter.trim().toLowerCase();
+  const rows = state.history.filter(it => !q || (it.text || "").toLowerCase().includes(q));
+  document.getElementById("histBadge").textContent = state.history.length;
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty-state">${q ? "没有找到匹配的记录" : "还没有转写记录，按 Alt + E 说一句话试试吧！"}</div>`;
+    return;
+  }
+  list.innerHTML = rows.map((it, idx) => `
+    <div class="hist-card">
+      <div class="hist-meta">
+        <div><span>${it.date || ""} ${it.time || ""}</span> &nbsp; <span class="hist-tag">${it.model || ""} · ${it.elapsed || 0}s</span></div>
+        <button class="mini-btn" data-copy-idx="${idx}">复制</button>
+      </div>
+      <div class="hist-text"></div>
+    </div>
+  `).join("");
+  // Safe textContent assignment
+  const textEls = list.querySelectorAll(".hist-text");
+  rows.forEach((it, idx) => { textEls[idx].textContent = it.text || ""; });
+  list.querySelectorAll("[data-copy-idx]").forEach(btn => {
+    btn.onclick = async () => {
+      const idx = Number(btn.dataset.copyIdx);
+      await api("/api/copy", { text: rows[idx].text || "" });
+      btn.textContent = "已复制 ✓";
+      btn.classList.add("on-green");
+      setTimeout(() => { btn.textContent = "复制"; btn.classList.remove("on-green"); }, 1200);
+    };
+  });
+}
+
+// Event bindings
+document.querySelectorAll(".nav-item").forEach(btn => {
+  btn.onclick = () => {
+    const t = btn.dataset.tab;
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + t));
+    if (t === "history" || t === "advanced") loadState();
+  };
+});
+
+document.querySelectorAll(".theme-card").forEach(card => {
+  card.onclick = () => {
+    const th = card.dataset.theme;
+    state.theme = th;
+    Object.assign(state, PRESETS[th]);
+    syncControlsFromState();
+    renderPreview();
+  };
+});
+
+function bindRange(id, valId, key, unit, autoExpand = false) {
+  document.getElementById(id).oninput = e => {
+    state[key] = Number(e.target.value);
+    document.getElementById(valId).textContent = state[key] + " " + unit;
+    if (autoExpand && !state.stageExpanded) state.stageExpanded = true;
+    renderPreview();
+  };
+}
+bindRange("rngWidth", "valWidth", "width", "px");
+bindRange("rngHeight", "valHeight", "height", "px");
+bindRange("rngExpH", "valExpH", "expanded_height", "px", true);
+bindRange("rngFont", "valFont", "font_size", "pt");
+
+document.getElementById("chkAutoGrow").onchange = e => {
+  state.auto_grow = e.target.checked;
+  renderPreview();
+};
+document.getElementById("chkDefExp").onchange = e => {
+  state.default_expanded = e.target.checked;
+  state.stageExpanded = e.target.checked;
+  renderPreview();
+};
+document.getElementById("chkAutostart").onchange = e => { state.autostart = e.target.checked; };
+document.getElementById("chkClip").onchange = e => { state.restore_clipboard = e.target.checked; };
+document.getElementById("chkEnterConfirm").onchange = e => { state.enter_to_confirm = e.target.checked; };
+document.getElementById("chkSound").onchange = e => { state.enable_sound = e.target.checked; };
+
+document.getElementById("btnBgCycle").onclick = () => {
+  state.stageBg = (state.stageBg + 1) % 3;
+  const vp = document.getElementById("stageViewport");
+  const names = ["背景：浅色", "背景：深色", "背景：壁纸"];
+  const cls = ["bg-light", "bg-dark", "bg-aurora"];
+  vp.className = "stage-viewport " + cls[state.stageBg];
+  document.getElementById("btnBgCycle").textContent = names[state.stageBg];
+};
+
+function toggleExp() { state.stageExpanded = !state.stageExpanded; renderPreview(); }
+document.getElementById("btnStageExp").onclick = toggleExp;
+document.getElementById("simExpToggle").onclick = toggleExp;
+
+document.getElementById("btnDeskPreview").onclick = async () => {
+  state.desktopPreview = !state.desktopPreview;
+  const btn = document.getElementById("btnDeskPreview");
+  if (state.desktopPreview) {
+    btn.textContent = "关闭桌面试看";
+    btn.classList.add("on-green");
+    await api("/api/preview", { ui: collectUi(), expanded: state.stageExpanded });
+  } else {
+    btn.textContent = "桌面真机试看";
+    btn.classList.remove("on-green");
+    await api("/api/hide_preview", {});
+  }
+};
+
+document.querySelectorAll(".radio-card").forEach(c => {
+  c.onclick = () => {
+    state.preferred_mode = c.dataset.mode;
+    syncControlsFromState();
+  };
+});
+
+document.getElementById("btnToggleKey").onclick = () => {
+  const inp = document.getElementById("inpApiKey");
+  const isPwd = inp.type === "password";
+  inp.type = isPwd ? "text" : "password";
+  document.getElementById("btnToggleKey").textContent = isPwd ? "隐藏" : "显示";
+};
+
+document.getElementById("histSearch").oninput = e => renderHistory(e.target.value);
+
+document.getElementById("chkLocalFallback").onchange = e => {
+  state.local_fallback_enabled = e.target.checked;
+};
+document.getElementById("selLocalModel").onchange = e => {
+  state.local_asr_model = e.target.value;
+  renderLocalStatus();
+};
+document.getElementById("btnDownloadLocal").onclick = async () => {
+  const m = document.getElementById("selLocalModel").value;
+  state.local_asr_model = m;
+  state.local_fallback_enabled = true;
+  document.getElementById("chkLocalFallback").checked = true;
+  const res = await api("/api/local_download", { model: m });
+  showToast(res.message || "已开始下载", !res.ok);
+  state.local_asr = await api("/api/local_status");
+  renderLocalStatus();
+};
+
+document.getElementById("btnResetCd").onclick = async () => {
+  await api("/api/action", { action: "reset_cooldown" });
+  showToast("✓ 已重置限流冷却");
+  loadState();
+};
+document.getElementById("btnOpenEnv").onclick = () => api("/api/action", { action: "open_env" });
+document.getElementById("btnOpenLog").onclick = () => api("/api/action", { action: "open_log" });
+
+document.getElementById("btnResetDefault").onclick = () => {
+  state.theme = "A";
+  Object.assign(state, PRESETS.A);
+  state.default_expanded = false;
+  state.auto_grow = true;
+  state.stageExpanded = false;
+  syncControlsFromState();
+  renderPreview();
+  showToast("已还原为默认外观（点保存生效）");
+};
+
+// Hotkey recorder bindings
+const hkRec = document.getElementById("hotkeyRecorder");
+function startRecordHotkey() {
+  state.recordingHotkey = true;
+  renderHotkeyUI();
+  hkRec.focus();
+}
+hkRec.onclick = startRecordHotkey;
+document.getElementById("sidebarShortcutCard").onclick = () => {
+  document.querySelector('.nav-item[data-tab="appearance"]').click();
+  hkRec.scrollIntoView({ behavior: "smooth", block: "center" });
+  startRecordHotkey();
+};
+document.getElementById("btnResetHotkey").onclick = () => {
+  state.recordingHotkey = false;
+  state.hotkey = "Alt+E";
+  renderHotkeyUI();
+};
+window.addEventListener("keydown", e => {
+  if (!state.recordingHotkey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.code === "Escape") {
+    state.recordingHotkey = false;
+    renderHotkeyUI();
+    return;
+  }
+  const parsed = eventToHotkeySpec(e);
+  if (!parsed) return; // modifier only, keep listening
+  state.recordingHotkey = false;
+  if (parsed.error) {
+    renderHotkeyUI();
+    showToast(parsed.error, true);
+    return;
+  }
+  state.hotkey = parsed.spec;
+  renderHotkeyUI();
+  showToast("已录入 " + state.hotkey + "，点击「保存并立即生效」应用");
+}, true);
+
+document.getElementById("btnSave").onclick = async () => {
+  state.api_key = document.getElementById("inpApiKey").value.trim();
+  const res = await api("/api/save", {
+    ui: collectUi(),
+    hotkey: state.hotkey,
+    enable_sound: state.enable_sound,
+    enter_to_confirm: state.enter_to_confirm,
+    restore_clipboard: state.restore_clipboard,
+    autostart: state.autostart,
+    preferred_mode: state.preferred_mode,
+    local_fallback_enabled: state.local_fallback_enabled,
+    local_asr_model: state.local_asr_model,
+    api_key: state.api_key,
+  });
+  if (!res.ok) {
+    showToast(res.error || "保存失败", true);
+    loadState();
+    return;
+  }
+  if (state.desktopPreview) {
+    state.desktopPreview = false;
+    const btn = document.getElementById("btnDeskPreview");
+    btn.textContent = "桌面真机试看";
+    btn.classList.remove("on-green");
+  }
+  showToast(`✓ 已保存并生效（快捷键：${res.hotkey || state.hotkey}）`);
+  loadState();
+};
+
+window.addEventListener("beforeunload", () => {
+  if (state.desktopPreview) {
+    navigator.sendBeacon("/api/hide_preview?token=" + encodeURIComponent(TOKEN), "{}");
+  }
+});
+
+async function loadState() {
+  const data = await api("/api/state");
+  Object.assign(state, data.ui, {
+    auto_grow: data.ui.auto_grow !== false,
+    hotkey: data.hotkey || "Alt+E",
+    enable_sound: data.enable_sound,
+    enter_to_confirm: data.enter_to_confirm !== false,
+    restore_clipboard: data.restore_clipboard,
+    autostart: data.autostart,
+    preferred_mode: data.preferred_mode,
+    local_fallback_enabled: !!data.local_fallback_enabled,
+    local_asr_model: (data.local_asr && data.local_asr.selected_model) || "base",
+    local_asr: data.local_asr || null,
+    quota: data.quota || null,
+    api_key: data.api_key,
+    history: data.history || [],
+  });
+  const pill = document.getElementById("statusPill");
+  const st = document.getElementById("statusText");
+  if (data.has_key) {
+    pill.classList.remove("warn");
+    st.textContent = `就绪 · 今日已说 ${data.today_count} 次`;
+  } else {
+    pill.classList.add("warn");
+    st.textContent = "请配置 API Key";
+  }
+  syncControlsFromState();
+  renderPreview(false);
+  renderHistory(document.getElementById("histSearch").value);
+}
+
+// Initial tab override from URL hash
+const initTab = new URLSearchParams(location.search).get("tab");
+if (initTab) {
+  const btn = document.querySelector(`.nav-item[data-tab="${initTab}"]`);
+  if (btn) btn.click();
+}
+loadState();
+</script>
+</body>
+</html>

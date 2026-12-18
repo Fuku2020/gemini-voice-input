@@ -1,0 +1,8 @@
+google-genai>=3.0.0
+sounddevice>=0.4.6
+numpy>=1.26.0
+pyperclip>=1.8.2
+pystray>=0.19.5
+pillow>=10.0.0
+python-dotenv>=1.0.0
+tzdata>=2025.2

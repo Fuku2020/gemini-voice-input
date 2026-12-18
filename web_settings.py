@@ -1,0 +1,416 @@
+import ctypes
+from ctypes import wintypes
+import json
+import logging
+import os
+import secrets
+import subprocess
+import threading
+import time
+import webbrowser
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Callable, Optional
+from urllib.parse import parse_qs, urlparse
+
+import pyperclip
+
+from config import (
+    ENV_PATH,
+    LOG_PATH,
+    get_today_usage_count,
+    is_autostart_enabled,
+    load_config,
+    load_history,
+    load_ui_settings,
+    save_api_key,
+    save_enable_sound,
+    save_enter_to_confirm,
+    save_hotkey,
+    save_local_fallback,
+    save_preferred_mode,
+    save_restore_clipboard,
+    save_ui_settings,
+    set_autostart,
+)
+
+from paths import DATA_DIR, RESOURCE_DIR
+from handoff import restart_result
+from updater import UpdateManager
+
+logger = logging.getLogger("voice_input")
+HTML_PATH = RESOURCE_DIR / "settings_ui.html"
+WEB_PROFILE_DIR = DATA_DIR / ".web_settings_profile"
+
+BROWSER_CANDIDATES = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+]
+
+
+class WebSettingsServer:
+    """Hosts the modern HTML5 Settings Center on localhost and opens it as a crisp native app window."""
+
+    def __init__(
+        self,
+        on_apply: Callable[[dict], None],
+        on_desktop_preview: Callable[[dict, Optional[bool]], None],
+        on_hide_desktop_preview: Callable[[], None],
+        on_reset_cooldown: Callable[[], None],
+        on_update_hotkey: Callable[[str], tuple[bool, str]],
+        get_quota: Callable[[], dict],
+        local_asr,
+        updates=None,
+    ):
+        self.on_apply = on_apply
+        self.on_desktop_preview = on_desktop_preview
+        self.on_hide_desktop_preview = on_hide_desktop_preview
+        self.on_reset_cooldown = on_reset_cooldown
+        self.on_update_hotkey = on_update_hotkey
+        self.get_quota = get_quota
+        self.local_asr = local_asr
+        self.updates = updates if updates is not None else UpdateManager()
+        self.token = secrets.token_urlsafe(16)
+        self._server: Optional[ThreadingHTTPServer] = None
+        self._port: int = 0
+
+    def start(self) -> None:
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                return  # Keep console/log clean
+
+            def _check_auth(self) -> bool:
+                parsed = urlparse(self.path)
+                qs = parse_qs(parsed.query)
+                hdr = self.headers.get("X-Auth-Token", "")
+                qtok = (qs.get("token") or [""])[0]
+                return hdr == outer.token or qtok == outer.token
+
+            def _valid_host(self):
+                return self.headers.get("Host") == f"127.0.0.1:{outer._port}"
+
+            def _valid_update_post(self):
+                origin = self.headers.get("Origin")
+                fetch_site = self.headers.get("Sec-Fetch-Site", "same-origin")
+                hdr = self.headers.get("X-Auth-Token", "")
+                return (hdr == outer.token and fetch_site == "same-origin"
+                        and (origin is None or origin == f"http://127.0.0.1:{outer._port}")
+                        and self.headers.get_content_type() == "application/json")
+
+            def _send_json(self, obj: dict, status: int = 200) -> None:
+                raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                if not self._valid_host():
+                    self._send_json({"error": "forbidden"}, 403)
+                    return
+                parsed = urlparse(self.path)
+                if parsed.path == "/":
+                    if not self._check_auth():
+                        self.send_error(403)
+                        return
+                    html = HTML_PATH.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Referrer-Policy", "no-referrer")
+                    self.send_header("X-Frame-Options", "DENY")
+                    self.send_header("Content-Length", str(len(html)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(html)
+                    return
+
+                if not self._check_auth():
+                    self._send_json({"error": "forbidden"}, 403)
+                    return
+
+                if parsed.path == "/api/version":
+                    self._send_json(outer.updates.version())
+                    return
+
+                if parsed.path == "/api/update/status":
+                    self._send_json(dict(outer.updates.status(), previous=restart_result()))
+                    return
+
+                if parsed.path == "/api/state":
+                    cfg = load_config()
+                    ui = load_ui_settings()
+                    self._send_json(
+                        {
+                            "ui": ui,
+                            "hotkey": cfg["hotkey"],
+                            "enable_sound": cfg["enable_sound"],
+                            "enter_to_confirm": cfg["enter_to_confirm"],
+                            "restore_clipboard": cfg["restore_clipboard"],
+                            "preferred_mode": cfg["preferred_mode"],
+                            "api_key": cfg["api_key"],
+                            "has_key": bool(cfg["api_key"]),
+                            "autostart": is_autostart_enabled(),
+                            "today_count": get_today_usage_count(),
+                            "history": load_history(),
+                            "quota": outer.get_quota(),
+                            "local_fallback_enabled": cfg["local_fallback_enabled"],
+                            "local_asr": outer.local_asr.get_status(cfg["local_asr_model"]),
+                        }
+                    )
+                    return
+
+                if parsed.path == "/api/local_status":
+                    cfg = load_config()
+                    self._send_json(outer.local_asr.get_status(cfg["local_asr_model"]))
+                    return
+
+                self._send_json({"error": "not_found"}, 404)
+
+            def do_POST(self):
+                if not self._valid_host() or not self._check_auth():
+                    self._send_json({"error": "forbidden"}, 403)
+                    return
+
+                parsed = urlparse(self.path)
+                if parsed.path in {"/api/update/check", "/api/update/apply"}:
+                    if not self._valid_update_post():
+                        self._send_json({"error": "forbidden"}, 403)
+                        return
+                    starting = (outer.updates.check_async() if parsed.path.endswith("/check")
+                                else outer.updates.apply_async())
+                    self._send_json({"ok": starting}, 202 if starting else 409)
+                    return
+
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or "0")
+                except ValueError:
+                    length = -1
+                if not 0 <= length <= 65536:
+                    self._send_json({"error": "invalid_body"}, 400)
+                    return
+                raw = self.rfile.read(length) if length > 0 else b"{}"
+                try:
+                    body = json.loads(raw.decode("utf-8"))
+                except Exception:
+                    body = {}
+
+                if parsed.path == "/api/preview":
+                    ui = body.get("ui") or load_ui_settings()
+                    exp = body.get("expanded", None)
+                    outer.on_desktop_preview(ui, exp)
+                    self._send_json({"ok": True})
+                    return
+
+                if parsed.path == "/api/hide_preview":
+                    outer.on_hide_desktop_preview()
+                    self._send_json({"ok": True})
+                    return
+
+                if parsed.path == "/api/save":
+                    new_hotkey = str(body.get("hotkey", "")).strip()
+                    if new_hotkey:
+                        ok, hk_res = outer.on_update_hotkey(new_hotkey)
+                        if not ok:
+                            self._send_json({"ok": False, "error": hk_res}, 400)
+                            return
+                        save_hotkey(hk_res)
+
+                    ui = body.get("ui") or load_ui_settings()
+                    save_ui_settings(ui)
+                    save_enable_sound(bool(body.get("enable_sound", False)))
+                    save_enter_to_confirm(bool(body.get("enter_to_confirm", True)))
+                    save_restore_clipboard(bool(body.get("restore_clipboard", True)))
+                    save_preferred_mode(str(body.get("preferred_mode", "live")))
+                    save_local_fallback(
+                        bool(body.get("local_fallback_enabled", False)),
+                        str(body.get("local_asr_model", "base")),
+                    )
+                    key_val = str(body.get("api_key", "")).strip()
+                    if key_val:
+                        save_api_key(key_val)
+                    try:
+                        autostart = bool(body.get("autostart", is_autostart_enabled()))
+                        if autostart != is_autostart_enabled():
+                            set_autostart(autostart)
+                    except (OSError, subprocess.SubprocessError):
+                        self._send_json({"ok": False, "error": "无法修改 Windows 开机启动入口"}, 500)
+                        return
+                    outer.on_hide_desktop_preview()
+                    outer.on_apply(ui)
+                    self._send_json({"ok": True, "hotkey": load_config()["hotkey"]})
+                    return
+
+                if parsed.path == "/api/copy":
+                    txt = str(body.get("text", ""))
+                    if txt:
+                        pyperclip.copy(txt)
+                    self._send_json({"ok": True})
+                    return
+
+                if parsed.path == "/api/local_download":
+                    m = str(body.get("model", "base")).strip().lower()
+                    save_local_fallback(True, m)
+                    ok, msg = outer.local_asr.start_download_async(m)
+                    self._send_json({"ok": ok, "message": msg})
+                    return
+
+                if parsed.path == "/api/action":
+                    act = body.get("action")
+                    if act == "reset_cooldown":
+                        outer.on_reset_cooldown()
+                    elif act == "open_env":
+                        os.startfile(str(ENV_PATH))
+                    elif act == "open_log":
+                        os.startfile(str(LOG_PATH))
+                    self._send_json({"ok": True})
+                    return
+
+                self._send_json({"error": "not_found"}, 404)
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._port = self._server.server_address[1]
+        t = threading.Thread(target=self._server.serve_forever, daemon=True)
+        t.start()
+        logger.info("Web settings server listening on 127.0.0.1:%d", self._port)
+
+    def verify_startup(self):
+        conn = HTTPConnection("127.0.0.1", self._port, timeout=2)
+        try:
+            headers = {"X-Auth-Token": self.token}
+            conn.request("GET", "/", headers=headers)
+            response = conn.getresponse()
+            if response.status != 200 or not response.read():
+                return False
+            conn.request("GET", "/api/version")
+            response = conn.getresponse()
+            if response.status != 403:
+                return False
+            response.read()
+            conn.request("GET", "/api/version", headers=headers)
+            response = conn.getresponse()
+            return response.status == 200 and json.loads(response.read())["version"] == self.updates.version()["version"]
+        except (OSError, ValueError):
+            return False
+        finally:
+            conn.close()
+
+    def _compute_centered_rect(self) -> tuple[int, int, int, int]:
+        user32 = ctypes.windll.user32
+        rect = wintypes.RECT()
+        # SPI_GETWORKAREA (0x0030) gives exact primary screen work area excluding taskbar
+        if user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+            left, top = rect.left, rect.top
+            sw, sh = rect.right - rect.left, rect.bottom - rect.top
+        else:
+            left, top = 0, 0
+            sw, sh = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        # 25% larger than 880x710 -> 1100x888, safely clamped inside work area
+        w = min(1100, max(880, sw - 60))
+        h = min(888, max(700, sh - 40))
+        x = left + max(0, (sw - w) // 2)
+        y = top + max(0, (sh - h) // 2)
+        return x, y, w, h
+
+    def _clear_cached_window_placement(self) -> None:
+        """Clears Edge/Chrome cached window_placement in our isolated app profile so it opens centered."""
+        pref_path = WEB_PROFILE_DIR / "Default" / "Preferences"
+        if not pref_path.exists():
+            return
+        try:
+            data = json.loads(pref_path.read_text(encoding="utf-8"))
+            changed = False
+            for k in ("browser", "window_placement"):
+                if isinstance(data.get(k), dict) and "window_placement" in data[k]:
+                    data[k].pop("window_placement", None)
+                    changed = True
+            if "browser" in data and isinstance(data["browser"], dict):
+                if "app_window_placement" in data["browser"]:
+                    data["browser"].pop("app_window_placement", None)
+                    changed = True
+            if changed:
+                pref_path.write_text(json.dumps(data), encoding="utf-8")
+        except Exception:
+            pass
+
+    def _center_window_async(self, x: int, y: int, w: int, h: int) -> None:
+        """Finds the Settings Center window by substring title via EnumWindows and centers it reliably."""
+        user32 = ctypes.windll.user32
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _find_settings_hwnd() -> Optional[int]:
+            found: list[int] = []
+
+            def _cb(hwnd, lparam):
+                if not user32.IsWindowVisible(hwnd):
+                    return True
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length <= 0:
+                    return True
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                if "Gemini 语音输入" in buf.value and "设置中心" in buf.value:
+                    found.append(hwnd)
+                    return False
+                return True
+
+            user32.EnumWindows(WNDENUMPROC(_cb), 0)
+            return found[0] if found else None
+
+        def _worker():
+            deadline = time.monotonic() + 6.0
+            while time.monotonic() < deadline:
+                hwnd = _find_settings_hwnd()
+                if hwnd:
+                    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                    user32.MoveWindow(hwnd, x, y, w, h, True)
+                    user32.SetForegroundWindow(hwnd)
+                    # Re-apply once 250ms later in case Edge finishes restoring cached bounds
+                    time.sleep(0.25)
+                    user32.MoveWindow(hwnd, x, y, w, h, True)
+                    return
+                time.sleep(0.08)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def open_window(self, tab: str = "appearance") -> None:
+        if not self._port:
+            self.start()
+        url = f"http://127.0.0.1:{self._port}/?token={self.token}&tab={tab}"
+        WEB_PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        self._clear_cached_window_placement()
+        x, y, w, h = self._compute_centered_rect()
+        for exe in BROWSER_CANDIDATES:
+            if os.path.exists(exe):
+                try:
+                    subprocess.Popen(
+                        [
+                            exe,
+                            f"--app={url}",
+                            f"--window-size={w},{h}",
+                            f"--window-position={x},{y}",
+                            f"--user-data-dir={WEB_PROFILE_DIR}",
+                            "--no-first-run",
+                            "--no-default-browser-check",
+                        ],
+                        creationflags=0x00000008,  # DETACHED_PROCESS
+                    )
+                    self._center_window_async(x, y, w, h)
+                    return
+                except Exception as e:
+                    logger.warning("Failed to open app window (%s)", type(e).__name__)
+        webbrowser.open(url)
+
+    def stop(self) -> None:
+        if self._server:
+            try:
+                self._server.shutdown()
+                self._server.server_close()
+            except Exception:
+                pass
+            self._server = None
