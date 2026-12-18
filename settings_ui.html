@@ -555,8 +555,14 @@
     background: #f8fafc; font-family: inherit; font-size: 12.5px; color: var(--ink);
     outline: none;
   }
-  #appVersion { white-space: nowrap; }
+  .sidebar-version {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+    margin-top: 10px; color: var(--ink-2); font-size: 11.5px;
+  }
+  .sidebar-version > *, .update-summary > * { min-width: 0; overflow-wrap: anywhere; }
+  .sidebar-version .nav-badge { margin-left: 0; }
   .update-summary { gap: 8px; flex-wrap: wrap; }
+  #updateProtection { margin-bottom: 6px; }
   .update-notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em;
     overflow-y: auto; margin-top: 10px; user-select: text; }
   #updateProgress { margin-top: 10px; }
@@ -570,6 +576,7 @@
     .nav-item { justify-content: center; padding: 7px 3px; font-size: 11px; gap: 3px; white-space: nowrap; }
     .nav-item svg { display: none; }
     .nav-badge { padding: 1px 4px; }
+    .sidebar-version { justify-content: center; margin-top: 6px; }
     .main { height: auto; min-height: 0; }
     .content { padding: 12px; }
     .footer { padding: 8px 12px; gap: 8px; }
@@ -592,7 +599,7 @@
       </div>
       <div>
         <div class="brand-name">Gemini Voice</div>
-        <div class="brand-sub">全局 AI 语音输入 <span class="nav-badge" id="appVersion" hidden></span></div>
+        <div class="brand-sub">全局 AI 语音输入</div>
       </div>
     </div>
 
@@ -614,7 +621,6 @@
       <button class="nav-item" data-tab="advanced">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
         引擎与高级
-        <span class="nav-badge" id="updateBadge" hidden>有新版</span>
       </button>
     </nav>
 
@@ -626,6 +632,10 @@
         <span class="kbd">E</span>
         <span class="shortcut-desc">开始 / 结束</span>
       </div>
+    </div>
+    <div class="sidebar-version" id="sidebarVersion">
+      <span id="appVersion">当前版本 —</span>
+      <span class="nav-badge" id="updateBadge" hidden></span>
     </div>
   </aside>
 
@@ -811,13 +821,13 @@
       <section class="page" id="page-advanced">
         <div class="section-head" id="updateHeading">
           <span class="section-title">版本与软件更新</span>
-          <span class="section-hint">更新会保留本机设置、历史和离线模型</span>
         </div>
         <div class="panel" id="updatePanel" aria-labelledby="updateHeading">
           <div class="quota-summary update-summary">
             <strong id="currentVersionText">当前版本 —</strong>
             <span class="badge-status" id="offeredVersionText" hidden></span>
           </div>
+          <div class="toggle-sub" id="updateProtection">升级会保留 API Key、悬浮窗设置、历史记录和本地离线模型。</div>
           <div class="toggle-sub" id="updateMessage" role="status"></div>
           <div class="diag-row">
             <button class="btn btn-ghost" id="btnCheckUpdate" type="button">检查更新</button>
@@ -1006,16 +1016,17 @@ async function refreshUpdates() {
   try {
     const [info, job] = await Promise.all([api("/api/version"), api("/api/update/status")]);
     if (!info.version || !job.state) return;
-    const badge = document.getElementById("appVersion");
-    badge.textContent = "v" + info.version;
-    badge.hidden = false;
+    const currentVersion = "当前版本 v" + info.version;
+    document.getElementById("appVersion").textContent = currentVersion;
     document.getElementById("currentVersionText").textContent =
-      "当前版本 v" + info.version + " · " + (info.mode === "portable" ? "绿色版" : "源码运行");
+      currentVersion + " · " + (info.mode === "portable" ? "绿色版" : "源码运行");
     const offer = info.available;
     const offered = document.getElementById("offeredVersionText");
     offered.hidden = !offer;
     offered.textContent = offer ? "新版本 v" + offer.version : "";
-    document.getElementById("updateBadge").hidden = !offer;
+    const badge = document.getElementById("updateBadge");
+    badge.textContent = offer ? "新版本 v" + offer.version + " ↑" : "";
+    badge.hidden = !offer;
     const notes = document.getElementById("updateNotes");
     notes.textContent = offer ? (offer.notes || "该版本未提供更新说明。") : "";
     notes.hidden = !offer;
