@@ -18,10 +18,19 @@ from instance import Instance
 from launchers import launch_command
 from paths import DATA_DIR, RESOURCE_DIR, resolve_dirs
 from updater import Release, SemVer, UpdateError, UpdateManager, _safe_notes, _url, load_release
+from version import DEFAULT_GITHUB_REPO, update_settings
 from web_settings import WebSettingsServer
 
 
 class VerTests(unittest.TestCase):
+    def test_update_settings_default_and_overrides(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(update_settings(), (DEFAULT_GITHUB_REPO, ""))
+        with patch.dict(os.environ, {"UPDATE_REPO": "   ", "UPDATE_FEED_URL": " https://mirror.example/version.json "}, clear=True):
+            self.assertEqual(update_settings(), (DEFAULT_GITHUB_REPO, "https://mirror.example/version.json"))
+        with patch.dict(os.environ, {"UPDATE_REPO": "example/custom"}, clear=True):
+            self.assertEqual(update_settings(), ("example/custom", ""))
+
     def test_semver_order(self):
         versions = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta",
                     "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.1.0", "11.0.0"]
@@ -72,6 +81,16 @@ class VerTests(unittest.TestCase):
             self.assertTrue(get.call_args[0][0].endswith("/releases/latest"))
             self.assertEqual(release.notes, "同版本")
             self.assertEqual(release.url, asset)
+
+    def test_default_repository_release_lookup_and_update_decision(self):
+        latest = {"tag_name": "v1.1.0", "body": "Release notes", "assets": []}
+        with patch.dict(os.environ, {}, clear=True), patch("updater._json", return_value=latest) as get:
+            repo, feed = update_settings()
+            release = load_release(repo, feed)
+            self.assertEqual(repo, "Fuku2020/gemini-voice-input")
+            self.assertEqual(get.call_args.args[0], "https://api.github.com/repos/Fuku2020/gemini-voice-input/releases/latest")
+            self.assertEqual(release.version, "1.1.0")
+            self.assertIsNone(load_release(repo, feed, "1.1.0"))
 
     def test_url_and_note_redaction(self):
         for value in ("http://example.com", "https://u:p@example.com/a", "https://example.com/a?q=sensitive",
@@ -170,6 +189,26 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(value)["version"], "1.0.0")
         self.assertNotIn(self.server.token.encode(), value)
+
+    def test_wechat_image_route_is_exact_and_read_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            image = root / "assets" / "wechat_yuanshan.jpg"
+            image.parent.mkdir()
+            image.write_bytes(b"synthetic-jpeg")
+            with patch("web_settings.RESOURCE_DIR", root):
+                conn = HTTPConnection("127.0.0.1", self.server._port, timeout=3)
+                try:
+                    conn.request("GET", "/assets/wechat_yuanshan.jpg", headers={"X-Auth-Token": self.server.token})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.getheader("Content-Type"), "image/jpeg")
+                    self.assertEqual(response.read(), b"synthetic-jpeg")
+                finally:
+                    conn.close()
+                self.assertEqual(self.request("/assets/missing.jpg")[0], 404)
+                self.assertEqual(self.request("/assets/../LICENSE")[0], 404)
+                self.assertEqual(self.request("/assets/wechat_yuanshan.jpg?name=other")[0], 404)
 
     def test_cross_site_headers_and_host(self):
         self.assertEqual(self.request("/api/version", extra={"Host": "fake.invalid"})[0], 403)

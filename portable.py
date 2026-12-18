@@ -13,7 +13,7 @@ from updater import HEX_SHA, UpdateError
 APP_DIR = "GeminiVoiceInput"
 APP_EXE = "GeminiVoiceInput.exe"
 MANIFEST = "distribution.json"
-ROOT_PROGRAM_FILES = {APP_EXE, "LICENSE", "THIRD_PARTY_NOTICES.txt"}
+ROOT_PROGRAM_FILES = {APP_EXE, "LICENSE", "THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_NOTICES.md"}
 MAX_UNPACKED = 1100 * 1024 * 1024
 MAX_FILES = 17000
 SORT_KEY = lambda value: value.casefold()
@@ -62,7 +62,9 @@ def read_manifest(raw):
     if not isinstance(data, dict) or set(data) != {"version", "files"}:
         raise UpdateError("invalid_distribution")
     files = data["files"]
-    if not isinstance(files, dict) or len(files) > MAX_FILES or not ROOT_PROGRAM_FILES <= files.keys():
+    if (not isinstance(files, dict) or len(files) > MAX_FILES
+            or not {APP_EXE, "LICENSE"} <= files.keys()
+            or len({"THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_NOTICES.md"} & files.keys()) != 1):
         raise UpdateError("invalid_distribution")
     names = set()
     for path, digest in files.items():
@@ -110,6 +112,7 @@ def _extract(archive, output, version):
         if sum(i.file_size for i in infos) > MAX_UNPACKED:
             raise UpdateError("download_size")
         by_name = {}
+        root_notices = {}
         seen = set()
         for i in infos:
             path = i.orig_filename
@@ -120,6 +123,11 @@ def _extract(archive, output, version):
                     or i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
                 raise UpdateError("invalid_archive")
             prefix = APP_DIR + "/"
+            if path in {"LICENSE", "THIRD_PARTY_NOTICES.md"}:
+                if path.casefold() in root_notices:
+                    raise UpdateError("invalid_archive_path")
+                root_notices[path.casefold()] = i
+                continue
             if not path.startswith(prefix):
                 raise UpdateError("invalid_archive_path")
             rel = path.removeprefix(prefix)
@@ -137,6 +145,12 @@ def _extract(archive, output, version):
         files = manifest["files"]
         if manifest["version"] != version or set(files) | {MANIFEST} != set(by_name):
             raise UpdateError("invalid_distribution")
+        if root_notices and set(root_notices) != {"license", "third_party_notices.md"}:
+            raise UpdateError("invalid_distribution")
+        for name in root_notices:
+            app_name = next(path for path in by_name if path.casefold() == name)
+            if z.read(root_notices[name]) != z.read(by_name[app_name]):
+                raise UpdateError("invalid_distribution")
         output.mkdir()
         for rel, digest in files.items():
             path = safe_disk(output, rel)

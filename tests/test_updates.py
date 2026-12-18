@@ -29,7 +29,7 @@ DATA = {
 PROGRAM = {
     "GeminiVoiceInput.exe": b"MZ synthetic",
     "LICENSE": b"Synthetic license",
-    "THIRD_PARTY_NOTICES.txt": b"Notices",
+    "THIRD_PARTY_NOTICES.md": b"Notices",
     "_internal/settings_ui.html": b"old",
     "_internal/voice_input.ico": b"fake ico",
     "_internal/portable_replace.ps1": b"fake script",
@@ -45,8 +45,11 @@ def install(root, program, version):
         path: hashlib.sha256(raw).hexdigest() for path, raw in program.items()}}), encoding="utf-8")
 
 
-def make_zip(zip_path, root, extra=None):
+def make_zip(zip_path, root, extra=None, include_root_notices=True):
     with zipfile.ZipFile(zip_path, "w") as zipped:
+        if include_root_notices:
+            for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+                zipped.write(root / name, name)
         for file in root.rglob("*"):
             if file.is_file():
                 zipped.write(file, APP_DIR + "/" + file.relative_to(root).as_posix())
@@ -84,6 +87,34 @@ class PortableTests(unittest.TestCase):
         self.assertEqual({item["path"] for item in plan}, {"distribution.json", "_internal/obsolete.dll",
                          "_internal/module.dll", "_internal/settings_ui.html"})
         self.assert_unchanged()
+
+    def test_legacy_notice_zip_still_extracts(self):
+        legacy_root = self.root / "legacy"
+        legacy_program = {name: raw for name, raw in PROGRAM.items()
+                          if name != "THIRD_PARTY_NOTICES.md"}
+        legacy_program["THIRD_PARTY_NOTICES.txt"] = b"Legacy notices"
+        install(legacy_root, legacy_program, "2.0.0")
+        legacy_zip = self.stage / "legacy.zip"
+        make_zip(legacy_zip, legacy_root, include_root_notices=False)
+        manifest = _extract(legacy_zip, self.stage / "legacy-payload", "2.0.0")
+        self.assertIn("THIRD_PARTY_NOTICES.txt", manifest["files"])
+        legacy_live = self.root / "legacy-live"
+        install(legacy_live, legacy_program, "1.0.0")
+        upgrade_stage = self.stage / "legacy-upgrade"
+        upgrade_stage.mkdir()
+        script = prepare_portable(legacy_zip, upgrade_stage, legacy_live, "2.0.0")
+        self.assertTrue(script.is_file())
+
+    def test_reject_unrelated_zip_root_file(self):
+        make_zip(self.zip, self.next, extra="unrelated.txt")
+        with self.assertRaisesRegex(UpdateError, "invalid_archive_path"):
+            _extract(self.zip, self.stage / "invalid-root", "2.0.0")
+
+    def test_reject_duplicate_zip_root_notice(self):
+        with self.assertWarnsRegex(UserWarning, "Duplicate name"):
+            make_zip(self.zip, self.next, extra="LICENSE")
+        with self.assertRaisesRegex(UpdateError, "invalid_archive_path"):
+            _extract(self.zip, self.stage / "duplicate-root", "2.0.0")
 
     def test_reject_unknown_program_file_collision(self):
         (self.live / "_internal/module.dll").write_bytes(b"user-owned")

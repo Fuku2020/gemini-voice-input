@@ -39,3 +39,7 @@ evidence/
 *.png
 *.jpg
 *.webp
+
+# Public README showcase and brand assets
+!assets/readme/*.png
+!assets/wechat_yuanshan.jpg

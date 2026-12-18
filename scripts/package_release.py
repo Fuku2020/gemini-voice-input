@@ -22,7 +22,7 @@ BUILD_ONLY = {"pyinstaller", "pyinstaller_hooks_contrib", "altgraph", "pefile",
 
 def write_notices(destination):
     with destination.open("w", encoding="utf-8") as output:
-        output.write((ROOT / "THIRD_PARTY.md").read_text("utf-8") + "\n\n")
+        output.write((ROOT / "THIRD_PARTY_NOTICES.md").read_text("utf-8") + "\n\n")
         for dist in sorted(importlib.metadata.distributions(), key=lambda item: item.name.lower()):
             if dist.name.lower().replace("-", "_") in BUILD_ONLY:
                 continue
@@ -40,7 +40,7 @@ def archive(dist, output, tag, repo=""):
     output.mkdir(parents=True, exist_ok=True)
     root = dist / APP_DIR
     shutil.copyfile(ROOT / "LICENSE", root / "LICENSE")
-    write_notices(root / "THIRD_PARTY_NOTICES.txt")
+    write_notices(root / "THIRD_PARTY_NOTICES.md")
     files = {}
     for file in sorted(root.rglob("*")):
         if file.is_symlink() or getattr(file.lstat(), "st_file_attributes", 0) & 0x400:
@@ -56,6 +56,8 @@ def archive(dist, output, tag, repo=""):
     name = f"GeminiVoiceInput-win64-{tag}.zip"
     zip_path = output / name
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zipped:
+        zipped.write(root / "LICENSE", "LICENSE")
+        zipped.write(root / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md")
         for rel in sorted([*files, MANIFEST]):
             zipped.write(root / rel, f"{APP_DIR}/{rel}")
     with zipfile.ZipFile(zip_path) as zipped:

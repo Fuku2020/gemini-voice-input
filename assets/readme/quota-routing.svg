@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="328" viewBox="0 0 1200 328"
+     role="img" aria-labelledby="quota-title quota-desc">
+  <title id="quota-title">每日 1,300 次免费三级自动兜底与可选本地离线链路</title>
+  <desc id="quota-desc">优先使用 Gemini Transcribe 1（300 次/天）实时流式识别，触发限流自动无感切入 Gemini 3.5 Flash-Lite（500 次/天）与 3.1 Flash-Lite（500 次/天），支持可选 Faster-Whisper 本地离线无限次兜底。</desc>
+
+  <defs>
+    <linearGradient id="q-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F1117"/>
+      <stop offset="100%" stop-color="#131722"/>
+    </linearGradient>
+    <linearGradient id="tier1-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#132620"/>
+      <stop offset="100%" stop-color="#101B19"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Self-contained Dark Slate Surface -->
+  <rect x="1" y="1" width="1198" height="326" rx="24" fill="url(#q-bg)" stroke="#364054" stroke-width="1.6"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif">
+    <!-- Header Row -->
+    <text x="48" y="54" fill="#FAFAFA" font-size="25" font-weight="700">每日 1,300 次免费额度 · 三级自动兜底链路</text>
+    <text x="1152" y="53" text-anchor="end" fill="#94A3B8" font-size="18" font-weight="500">两段式智能限流冷却 · 太平洋时间午夜重置</text>
+
+    <!-- TIER 1: Transcribe 1 -->
+    <g transform="translate(48 82)">
+      <rect x="0" y="0" width="246" height="176" rx="16" fill="url(#tier1-bg)" stroke="#10B981" stroke-width="1.6"/>
+      <rect x="18" y="18" width="144" height="28" rx="14" fill="#10B981" fill-opacity="0.18"/>
+      <text x="90" y="38" text-anchor="middle" fill="#34D399" font-size="16" font-weight="700">TIER 1 · 实时主力</text>
+      <text x="18" y="84" fill="#FAFAFA" font-size="24" font-weight="700">Transcribe 1</text>
+      <text x="18" y="122" fill="#34D399" font-size="23" font-weight="800">300 次 / 天</text>
+      <text x="18" y="154" fill="#CBD5E1" font-size="18" font-weight="400">边说边出字 · 实时纠错</text>
+    </g>
+
+    <!-- Arrow 1 -> 2 -->
+    <g stroke="#34D399" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="302" y1="170" x2="324" y2="170"/>
+      <polyline points="317 163 325 170 317 177"/>
+    </g>
+
+    <!-- TIER 2: 3.5 Flash-Lite -->
+    <g transform="translate(334 82)">
+      <rect x="0" y="0" width="246" height="176" rx="16" fill="#171B25" stroke="#30384A" stroke-width="1.4"/>
+      <rect x="18" y="18" width="144" height="28" rx="14" fill="#3B82F6" fill-opacity="0.16"/>
+      <text x="90" y="38" text-anchor="middle" fill="#60A5FA" font-size="16" font-weight="700">TIER 2 · 自动兜底</text>
+      <text x="18" y="84" fill="#FAFAFA" font-size="24" font-weight="700">3.5 Flash-Lite</text>
+      <text x="18" y="122" fill="#60A5FA" font-size="23" font-weight="800">500 次 / 天</text>
+      <text x="18" y="154" fill="#CBD5E1" font-size="18" font-weight="400">遇限流秒切 · 整句润色</text>
+    </g>
+
+    <!-- Arrow 2 -> 3 -->
+    <g stroke="#60A5FA" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="588" y1="170" x2="610" y2="170"/>
+      <polyline points="603 163 611 170 603 177"/>
+    </g>
+
+    <!-- TIER 3: 3.1 Flash-Lite -->
+    <g transform="translate(620 82)">
+      <rect x="0" y="0" width="246" height="176" rx="16" fill="#171B25" stroke="#30384A" stroke-width="1.4"/>
+      <rect x="18" y="18" width="144" height="28" rx="14" fill="#6366F1" fill-opacity="0.16"/>
+      <text x="90" y="38" text-anchor="middle" fill="#A5B4FC" font-size="16" font-weight="700">TIER 3 · 接力续航</text>
+      <text x="18" y="84" fill="#FAFAFA" font-size="24" font-weight="700">3.1 Flash-Lite</text>
+      <text x="18" y="122" fill="#A5B4FC" font-size="23" font-weight="800">500 次 / 天</text>
+      <text x="18" y="154" fill="#CBD5E1" font-size="18" font-weight="400">无缝接力 · 去口癖标点</text>
+    </g>
+
+    <!-- Arrow 3 -> 4 -->
+    <g stroke="#64748B" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="874" y1="170" x2="896" y2="170" stroke-dasharray="4 3"/>
+      <polyline points="889 163 897 170 889 177"/>
+    </g>
+
+    <!-- TIER 4: Optional Local Offline -->
+    <g transform="translate(906 82)">
+      <rect x="0" y="0" width="246" height="176" rx="16" fill="#141821" stroke="#475569" stroke-width="1.4" stroke-dasharray="7 5"/>
+      <rect x="18" y="18" width="148" height="28" rx="14" fill="#475569" fill-opacity="0.28"/>
+      <text x="92" y="38" text-anchor="middle" fill="#CBD5E1" font-size="16" font-weight="700">OPTIONAL · 本地</text>
+      <text x="18" y="84" fill="#F8FAFC" font-size="23" font-weight="700">Faster-Whisper</text>
+      <text x="18" y="122" fill="#E2E8F0" font-size="22" font-weight="800">无限次 · 0 MB 起</text>
+      <text x="18" y="154" fill="#94A3B8" font-size="18" font-weight="400">默认不下载 · 按需启用</text>
+    </g>
+
+    <!-- Bottom Mechanism Note -->
+    <rect x="48" y="276" width="1104" height="32" rx="8" fill="#171C27"/>
+    <text x="600" y="298" text-anchor="middle" fill="#CBD5E1" font-size="18" font-weight="500">
+      首次遇 429 短暂冷却后自动回切主力 · 再次触发则当日切入下一梯队 · 全程无需手动干预
+    </text>
+  </g>
+</svg>

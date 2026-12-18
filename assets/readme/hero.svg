@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="410" viewBox="0 0 1200 410"
+     role="img" aria-labelledby="hero-title hero-desc">
+  <title id="hero-title">Gemini Voice Input — Windows 全局实时语音输入法</title>
+  <desc id="hero-desc">把 Google Gemini 实时语音识别变成 Windows 全局输入法，悬浮胶囊不抢焦点、实时声波反馈、边说边纠错，按 Alt+E 开口，Enter 上屏，Esc 取消。</desc>
+
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F1117"/>
+      <stop offset="60%" stop-color="#12161F"/>
+      <stop offset="100%" stop-color="#0E1418"/>
+    </linearGradient>
+    <radialGradient id="emerald-glow" cx="0.74" cy="0.52" r="0.38">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.18"/>
+      <stop offset="60%" stop-color="#10B981" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="pill-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1D26"/>
+      <stop offset="100%" stop-color="#13151C"/>
+    </linearGradient>
+    <linearGradient id="stage-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#171B25"/>
+      <stop offset="100%" stop-color="#131720"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Main self-contained canvas (crisp on both GitHub Light and Dark themes) -->
+  <rect x="1" y="1" width="1198" height="408" rx="24" fill="url(#bg-grad)" stroke="#364054" stroke-width="1.6"/>
+  <rect x="1" y="1" width="1198" height="408" rx="24" fill="url(#emerald-glow)"/>
+
+  <!-- LEFT: Brand Identity, Plain-Language Value & Tactile Hotkey Strip -->
+  <g id="title-block" transform="translate(56 48)"
+     font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif">
+
+    <!-- Authentic Brand Icon (exact emerald microphone badge from settings_ui.html) -->
+    <rect x="0" y="0" width="44" height="44" rx="12" fill="url(#brand-grad)"/>
+    <g transform="translate(10 10)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="2" width="6" height="11" rx="3"/>
+      <path d="M5 10a7 7 0 0 0 14 0"/>
+      <line x1="12" y1="17" x2="12" y2="21"/>
+      <line x1="8" y1="21" x2="16" y2="21"/>
+    </g>
+
+    <!-- Category Context -->
+    <text x="58" y="28" fill="#34D399" font-size="16" font-weight="700" letter-spacing="1.4"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">WINDOWS GLOBAL VOICE INPUT</text>
+
+    <!-- Repository Title -->
+    <text x="0" y="114" fill="#FAFAFA" font-size="52" font-weight="800" letter-spacing="-1">Gemini Voice Input</text>
+
+    <!-- Plain-Language Value Promise -->
+    <text x="0" y="164" fill="#F1F5F9" font-size="22" font-weight="600">把 Google Gemini 实时语音识别</text>
+    <text x="0" y="198" fill="#F1F5F9" font-size="22" font-weight="600">变成 Windows 全局语音输入法</text>
+
+    <!-- Scope Context -->
+    <text x="0" y="236" fill="#94A3B8" font-size="18.5" font-weight="400">微信 · 浏览器 · IDE · Word 任意窗口通用 · 不抢焦点</text>
+
+    <!-- Tactile Keycap Workflow Strip -->
+    <g id="hotkey-strip" transform="translate(0 264)">
+      <!-- Alt + E -->
+      <rect x="0" y="2" width="46" height="36" rx="8" fill="#0B0E14"/>
+      <rect x="0" y="0" width="46" height="34" rx="8" fill="#1E2430" stroke="#3B4559" stroke-width="1.2"/>
+      <text x="23" y="23" text-anchor="middle" fill="#F8FAFC" font-size="17" font-weight="700"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Alt</text>
+
+      <text x="56" y="23" text-anchor="middle" fill="#64748B" font-size="18" font-weight="600">+</text>
+
+      <rect x="66" y="2" width="36" height="36" rx="8" fill="#0B0E14"/>
+      <rect x="66" y="0" width="36" height="34" rx="8" fill="#1E2430" stroke="#3B4559" stroke-width="1.2"/>
+      <text x="84" y="23" text-anchor="middle" fill="#F8FAFC" font-size="17" font-weight="700"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">E</text>
+
+      <text x="112" y="23" fill="#CBD5E1" font-size="18" font-weight="500">开口</text>
+
+      <!-- Enter -->
+      <rect x="172" y="2" width="74" height="36" rx="8" fill="#0B0E14"/>
+      <rect x="172" y="0" width="74" height="34" rx="8" fill="#143028" stroke="#10B981" stroke-width="1.2"/>
+      <text x="209" y="23" text-anchor="middle" fill="#34D399" font-size="17" font-weight="700"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Enter</text>
+
+      <text x="256" y="23" fill="#CBD5E1" font-size="18" font-weight="500">上屏</text>
+
+      <!-- Esc -->
+      <rect x="316" y="2" width="54" height="36" rx="8" fill="#0B0E14"/>
+      <rect x="316" y="0" width="54" height="34" rx="8" fill="#1E2430" stroke="#3B4559" stroke-width="1.2"/>
+      <text x="343" y="23" text-anchor="middle" fill="#E2E8F0" font-size="17" font-weight="700"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Esc</text>
+
+      <text x="380" y="23" fill="#94A3B8" font-size="18" font-weight="500">取消</text>
+    </g>
+  </g>
+
+  <!-- RIGHT: Native Product Proof — Floating Acoustic Capsule Over Any Window -->
+  <g id="project-proof" transform="translate(604 38)"
+     font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif">
+
+    <!-- Subtle Host Window Backdrop (demonstrating non-focus-stealing float) -->
+    <rect x="0" y="0" width="540" height="334" rx="18" fill="url(#stage-bg)" stroke="#262D3B" stroke-width="1.2"/>
+    <!-- Minimal window top bar -->
+    <circle cx="22" cy="22" r="5" fill="#334155"/>
+    <circle cx="38" cy="22" r="5" fill="#334155"/>
+    <circle cx="54" cy="22" r="5" fill="#334155"/>
+    <text x="76" y="27" fill="#64748B" font-size="16" font-weight="500">任意输入窗口 · 焦点保持原位</text>
+    <line x1="1" y1="44" x2="539" y2="44" stroke="#232936" stroke-width="1"/>
+
+    <!-- Live Context Self-Correction Indicator -->
+    <g transform="translate(24 62)">
+      <rect x="0" y="0" width="492" height="38" rx="10" fill="#10141C" stroke="#283042" stroke-width="1"/>
+      <circle cx="18" cy="19" r="4.5" fill="#10B981"/>
+      <text x="32" y="25" fill="#94A3B8" font-size="17" font-weight="500">边说边纠错：</text>
+      <text x="134" y="25" fill="#64748B" font-size="17" text-decoration="line-through">发给开发</text>
+      <text x="210" y="25" fill="#94A3B8" font-size="17" font-weight="600">→</text>
+      <text x="234" y="25" fill="#34D399" font-size="17.5" font-weight="700">发给研发团队</text>
+      <text x="476" y="25" text-anchor="end" fill="#64748B" font-size="15.5"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Live Stream</text>
+    </g>
+
+    <!-- Soft Shadow Plate under Floating Capsule -->
+    <rect x="28" y="122" width="484" height="156" rx="20" fill="#05070B" fill-opacity="0.72"/>
+
+    <!-- Authentic Theme B (深空灵动岛) Auto-Grown Multiline Floating Capsule -->
+    <g id="floating-capsule" transform="translate(24 114)">
+      <rect x="0" y="0" width="492" height="156" rx="20" fill="url(#pill-bg)" stroke="#384152" stroke-width="1.3"/>
+
+      <!-- Capsule Top Control Header (height 50) -->
+      <!-- Cancel X -->
+      <path d="M22 20 L32 30 M32 20 L22 30" stroke="#9CA3AF" stroke-width="2" stroke-linecap="round"/>
+
+      <!-- 8-bar Real-Time Emerald Acoustic Waveform (the project's signature motif) -->
+      <g id="waveform" transform="translate(50 11)">
+        <rect x="0"  y="10" width="3.5" height="8"  rx="1.8" fill="#34D399"/>
+        <rect x="8"  y="5"  width="3.5" height="18" rx="1.8" fill="#34D399"/>
+        <rect x="16" y="1"  width="3.5" height="26" rx="1.8" fill="#34D399"/>
+        <rect x="24" y="7"  width="3.5" height="14" rx="1.8" fill="#34D399"/>
+        <rect x="32" y="2"  width="3.5" height="24" rx="1.8" fill="#34D399"/>
+        <rect x="40" y="8"  width="3.5" height="12" rx="1.8" fill="#34D399"/>
+        <rect x="48" y="4"  width="3.5" height="20" rx="1.8" fill="#34D399"/>
+        <rect x="56" y="10" width="3.5" height="8"  rx="1.8" fill="#34D399"/>
+      </g>
+
+      <!-- Status Label -->
+      <text x="124" y="31" fill="#A1A1AA" font-size="18" font-weight="500">实时转写 · 自动换行长高</text>
+
+      <!-- Collapse Chevron -->
+      <path d="M366 28 L372 22 L378 28" fill="none" stroke="#9CA3AF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Elapsed Timer -->
+      <text x="394" y="31" fill="#A1A1AA" font-size="18" font-weight="500"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">0:08</text>
+
+      <!-- Confirm Circle Button (Emerald) -->
+      <circle cx="464" cy="25" r="14" fill="#10B981"/>
+      <path d="M457.5 25 L462 29.5 L470.5 20.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Divider -->
+      <line x1="16" y1="50" x2="476" y2="50" stroke="#282E3D" stroke-width="1"/>
+
+      <!-- Multiline Live Transcript Text -->
+      <text x="22" y="88" fill="#F8FAFC" font-size="20" font-weight="500">把这周的产品复盘整理成三点发给<tspan fill="#34D399" font-weight="700">研发团队</tspan>，</text>
+      <text x="22" y="124" fill="#F8FAFC" font-size="20" font-weight="500">明天上午十点前同步到项目群里。</text>
+      <!-- Live Streaming Caret -->
+      <rect x="318" y="105" width="3" height="23" rx="1.5" fill="#34D399"/>
+    </g>
+
+    <!-- Bottom Truthful Capability Bar -->
+    <g transform="translate(24 294)">
+      <circle cx="8" cy="10" r="4" fill="#10B981"/>
+      <text x="20" y="16" fill="#CBD5E1" font-size="17" font-weight="500">1,300 次/天免费额度</text>
+
+      <circle cx="204" cy="10" r="4" fill="#3B82F6"/>
+      <text x="216" y="16" fill="#CBD5E1" font-size="17" font-weight="500">4 套悬浮皮肤</text>
+
+      <circle cx="348" cy="10" r="4" fill="#94A3B8"/>
+      <text x="360" y="16" fill="#CBD5E1" font-size="17" font-weight="500">0 MB 离线可选</text>
+    </g>
+  </g>
+</svg>

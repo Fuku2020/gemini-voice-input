@@ -567,7 +567,86 @@
     overflow-y: auto; margin-top: 10px; user-select: text; }
   #updateProgress { margin-top: 10px; }
   #updatePanel button:disabled { opacity: .5; cursor: default; transform: none; }
+
+  /* About & Developer Card (Settings Bottom) */
+  .about-dev-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  }
+  .about-dev-info {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px;
+  }
+  .about-wx-row {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 12.5px; color: var(--ink-2);
+  }
+  .wx-chip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; font-weight: 700; color: var(--ink);
+    background: #f1f5f9; border: 1px solid var(--border);
+    padding: 2px 8px; border-radius: 7px; user-select: text;
+  }
+  .about-links {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 11.5px; color: var(--ink-3); margin-top: 2px;
+  }
+  .about-links a {
+    color: var(--ink-2); text-decoration: none; transition: color 0.15s ease;
+  }
+  .about-links a:hover { color: var(--ink); text-decoration: underline; }
+  .about-qr-btn {
+    border: 1px solid var(--border); background: #ffffff;
+    border-radius: 12px; padding: 5px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+    flex-shrink: 0; font-family: inherit;
+  }
+  .about-qr-btn:hover {
+    border-color: #94a3b8; transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+  }
+  .about-qr-btn img {
+    width: 76px; height: auto; display: block; border-radius: 7px;
+  }
+  .about-qr-cap {
+    font-size: 10.5px; color: var(--ink-3); font-weight: 500;
+  }
+
+  /* QR Zoom Lightbox */
+  .qr-modal {
+    position: fixed; inset: 0; z-index: 1100;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .qr-modal[hidden] { display: none; }
+  .qr-modal-card {
+    background: #ffffff; border: 1px solid var(--border);
+    border-radius: 18px; padding: 18px 20px 16px;
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+    max-width: 320px; width: 100%; text-align: center;
+    position: relative;
+  }
+  .qr-modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .qr-modal-title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+  .qr-modal-close {
+    width: 26px; height: 26px; border-radius: 50%; border: none;
+    background: #f1f5f9; color: var(--ink-2); font-size: 14px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .qr-modal-close:hover { background: #e2e8f0; color: var(--ink); }
+  .qr-modal-img {
+    width: 100%; max-width: 260px; max-height: 62vh; height: auto;
+    border-radius: 12px; display: block; margin: 0 auto 10px;
+    border: 1px solid var(--border-soft);
+  }
+  .qr-modal-hint { font-size: 12px; color: var(--ink-2); }
   @media (max-width: 600px) {
+    .about-dev-card { flex-direction: column; align-items: flex-start; }
     body { flex-direction: column; }
     .sidebar { width: 100%; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
     .brand { padding: 0 0 6px; }
@@ -939,6 +1018,34 @@
             <button class="btn btn-ghost" id="btnOpenLog">查看运行日志</button>
           </div>
         </div>
+
+        <div class="section-head">
+          <span class="section-title">关于与开发者</span>
+          <span class="section-hint">问题反馈与技术交流</span>
+        </div>
+        <div class="panel" id="aboutDevPanel">
+          <div class="about-dev-card">
+            <div class="about-dev-info">
+              <div class="toggle-title">由 深算AI · 远山 开发与维护</div>
+              <div class="about-wx-row">
+                <span>联系微信</span>
+                <span class="wx-chip">_yshan001</span>
+                <button class="mini-btn" id="btnCopyWechat" type="button">复制微信号</button>
+              </div>
+              <div class="about-links">
+                <a href="https://github.com/Fuku2020/gemini-voice-input" target="_blank" rel="noopener noreferrer">GitHub 项目主页</a>
+                <span>·</span>
+                <a href="https://api.yuanshancrm.asia" target="_blank" rel="noopener noreferrer">深算AI</a>
+                <span>·</span>
+                <a href="https://eaquant.io" target="_blank" rel="noopener noreferrer">深算 Quant</a>
+              </div>
+            </div>
+            <button class="about-qr-btn" id="btnZoomQr" type="button" title="点击放大微信二维码">
+              <img src="/assets/wechat_yuanshan.jpg" alt="远山联系微信 _yshan001 二维码" />
+              <span class="about-qr-cap">点击放大扫码</span>
+            </button>
+          </div>
+        </div>
       </section>
     </div>
 
@@ -952,6 +1059,17 @@
   </div>
 
   <div class="toast" id="toast"></div>
+
+  <div class="qr-modal" id="qrModal" hidden role="dialog" aria-modal="true" aria-label="远山联系微信二维码">
+    <div class="qr-modal-card">
+      <div class="qr-modal-head">
+        <span class="qr-modal-title">微信扫码联系 · 远山</span>
+        <button class="qr-modal-close" id="btnCloseQr" type="button" aria-label="关闭">✕</button>
+      </div>
+      <img class="qr-modal-img" src="/assets/wechat_yuanshan.jpg" alt="远山联系微信 _yshan001 二维码大图" />
+      <div class="qr-modal-hint">微信号：<span class="wx-chip">_yshan001</span></div>
+    </div>
+  </div>
 
 <script>
 const TOKEN = new URLSearchParams(location.search).get("token") || "";
@@ -1586,6 +1704,40 @@ async function loadState() {
   syncControlsFromState();
   renderPreview(false);
   renderHistory(document.getElementById("histSearch").value);
+}
+
+// About & Developer QR modal + WeChat copy
+const qrModal = document.getElementById("qrModal");
+const btnCopyWechat = document.getElementById("btnCopyWechat");
+if (btnCopyWechat) {
+  btnCopyWechat.onclick = async () => {
+    try {
+      await api("/api/copy", { text: "_yshan001" });
+    } catch {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText("_yshan001"); } catch {}
+      }
+    }
+    btnCopyWechat.textContent = "已复制 ✓";
+    btnCopyWechat.classList.add("on-green");
+    showToast("✓ 已复制微信号：_yshan001");
+    setTimeout(() => {
+      btnCopyWechat.textContent = "复制微信号";
+      btnCopyWechat.classList.remove("on-green");
+    }, 1500);
+  };
+}
+const btnZoomQr = document.getElementById("btnZoomQr");
+const btnCloseQr = document.getElementById("btnCloseQr");
+if (btnZoomQr && qrModal) {
+  btnZoomQr.onclick = () => { qrModal.hidden = false; };
+  if (btnCloseQr) btnCloseQr.onclick = () => { qrModal.hidden = true; };
+  qrModal.onclick = e => { if (e.target === qrModal) qrModal.hidden = true; };
+  window.addEventListener("keydown", e => {
+    if (e.code === "Escape" && !state.recordingHotkey && !qrModal.hidden) {
+      qrModal.hidden = true;
+    }
+  });
 }
 
 // Initial tab override from URL hash

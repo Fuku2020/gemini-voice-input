@@ -14,7 +14,8 @@ a = Analysis(
     pathex=[str(root)],
     binaries=collect_dynamic_libs("ctranslate2") + collect_dynamic_libs("av"),
     datas=[(str(root / name), ".") for name in
-           ("settings_ui.html", "voice_input.ico", "portable_replace.ps1")],
+           ("settings_ui.html", "voice_input.ico", "portable_replace.ps1")]
+          + [(str(root / "assets" / "wechat_yuanshan.jpg"), "assets")],
     hiddenimports=["pystray._win32", "faster_whisper", "av", "onnxruntime", "hf_xet",
                    "anyio._backends._asyncio"] +
                    collect_submodules("tzdata", filter=lambda name: ".tests" not in name),

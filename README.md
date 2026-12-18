@@ -1,43 +1,129 @@
-# Gemini Voice Input
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="Gemini Voice Input — 把 Google Gemini 实时语音识别变成 Windows 全局输入法，支持 Alt+E 开口、实时声波与边说边纠错、Enter 上屏、Esc 取消">
+</p>
 
-Windows 全局语音输入。按快捷键开始录音，看到悬浮窗后可按 Enter 完成转写，或按 Esc 取消。支持 Gemini 云端模式和按需下载的本地离线模式。
+<p align="center">
+  <a href="https://github.com/Fuku2020/gemini-voice-input/releases/latest"><strong>下载 Windows 绿色版</strong></a> &nbsp;·&nbsp; <a href="https://aistudio.google.com/apikey">免费获取 Gemini API Key</a> &nbsp;·&nbsp; <a href="#快速开始">快速开始</a> &nbsp;·&nbsp; <a href="#每日-1300-次免费三级兜底">免费额度链路</a> &nbsp;·&nbsp; <a href="#隐私本机数据与更新">隐私与更新</a>
+</p>
 
-## Windows 绿色版
+---
 
-下载发行页中的 `GeminiVoiceInput-win64-v<版本>.zip`。有校验值时，可用 PowerShell 的 `Get-FileHash -Algorithm SHA256 <ZIP 路径>` 核对。解压整个目录到自己有写入权限的位置，然后运行 `GeminiVoiceInput.exe`。请保留 `_internal`、`distribution.json` 和许可证文件。
+**Gemini Voice Input** 把 Google Gemini 实时语音识别变成你的 Windows 全局语音输入法。在微信、浏览器、IDE、Word 或任何输入框里，按下 `Alt+E` 即可直接开口说话——屏幕浮现不抢焦点的轻量胶囊，边说边出字并随语境自动纠错，按 `Enter` 自动上屏并恢复原剪贴板，按 `Esc` 随时取消。
 
-从托盘进入设置中心。在「引擎与高级」里填写 Gemini API Key，或选择并下载离线模型。默认快捷键为 Alt+E，可在设置中心修改。「开机启动」开关使用当前 Windows 用户的启动文件夹。
+<p align="center">
+  <img src="./assets/readme/capsule-themes.png" width="100%" alt="4 套原生悬浮胶囊皮肤实拍：极简纯白单行态、深空灵动岛自动向上换行长高态、超迷你胶囊红点呼吸态、冰川流光清透蓝调态">
+</p>
 
-## 从源码运行
+- **极简交互**：`Alt+E` 开始说话 → 实时预览与动态纠错 → `Enter` 自动粘贴上屏（`Esc` 取消）
+- **不抢焦点**：采用原生 `WS_EX_NOACTIVATE` 分层悬浮窗，说话全程光标稳留原窗口，文字增多时自动向上平滑换行长高
+- **四套皮肤**：极简纯白、深空灵动岛、超迷你胶囊、冰川流光，支持自由拖拽并记住位置
 
-在 Windows 安装 64 位 Python 3.12，在项目目录运行 `install.bat`。也可以先执行 `python -m venv .venv`，再运行 `.venv\Scripts\python.exe -m pip install -r requirements.txt`。日常双击 `启动语音输入.bat` 或 `静默启动语音输入.vbs` 即可。
+---
 
-若选择离线模式，首次下载模型需要网络。模型会保存在程序旁的 `local_models`，绿色版已包含运行引擎。发行包不附带离线模型和 VAD 权重。绿色版使用整段音频做本地识别。
+## 快速开始
 
-## 检查与安装更新
+### 方式一：Windows 绿色免安装版（推荐）
 
-更新默认关闭。在程序旁的 `.env` 配置 `UPDATE_REPO=owner/repo`，或用 `UPDATE_FEED_URL=https://example.invalid/version.json` 指定自己的清单。两者都填时优先读取自定义清单。清单和下载地址需要 HTTPS，不支持在地址中附带账户、密码或查询参数。自定义清单的下载地址必须和清单使用同一主机名。绿色版只安装能校验 SHA-256 的完整安装包。正式版忽略预发布版本。
+适合不想折腾环境的用户，解压即用：
 
-启动时检查一次。也可打开「引擎与高级 → 版本与软件更新」手动检查、查看更新说明并升级。升级会临时退出程序，正在录音或转写时会等待你结束后再重试。新程序正常启动后可从托盘重新打开设置中心。
+1. 前往 [Releases 最新版本](https://github.com/Fuku2020/gemini-voice-input/releases/latest) 下载 `GeminiVoiceInput-win64-v*.zip`（可选使用同页 SHA-256 校验值核对完整性）。
+2. 将整个压缩包解压到有写入权限的文件夹，保留目录内的 `_internal`、`distribution.json` 和许可证文件，双击运行 **`GeminiVoiceInput.exe`**。
+3. 右键系统托盘图标进入 **设置中心 → 引擎与高级**，填入从 [Google AI Studio](https://aistudio.google.com/apikey) 免费申请的 API Key（或直接按需下载离线模型，无需 Key 即可使用）。
+4. 切换到任意输入框，按下 `Alt+E` 开口说话，按 `Enter` 完成上屏。
 
-- 源码模式需要干净的 Git 工作区、已配置的跟踪分支和项目自己的 `.venv`。只接受上游可快进且版本号一致的更新。依赖档变化时在该虚拟环境增量安装。新版启动失败时尝试恢复原提交和依赖。
-- 绿色版只替换发行清单中由程序管理的文件。配置、历史、模型和其他自建文件留在原处。程序文件有手动改动时会取消覆盖。启动验证失败时尝试恢复旧程序。
-- 若更新被断电或强制中断，先确认旧程序和替换程序都已退出。保留 `.gvi-update-*` 暂存目录供恢复，核对并恢复程序文件后再移除 `.gvi-update-active`。如果不确定修改了哪些文件，可以将原版 ZIP 解压到另一个目录，再复制自己的数据过去。不要直接覆盖仍在运行的程序目录。
+### 方式二：从源码运行
 
-## 本机数据
-
-源码模式将 `.env`、悬浮窗设置、转写历史、配额记录、日志和模型保存在项目目录。绿色版把这些资料保存在可执行文件旁。日志、浏览器配置和模型缓存不进入 Git 或安装包。云端模式会向 Google 发送转写所需的音频和身份验证信息。需要音频留在本机时，请选纯离线模式。用量和计费以 Google AI Studio 当前规则为准。
-
-## 构建与发版
-
-用 64 位 Windows Python 3.12 安装 `requirements-build.txt` 后运行以下命令。
+前置环境：Windows 64 位系统与 Python 3.12。
 
 ```powershell
-python -m unittest discover -s tests -v
-python -m PyInstaller --noconfirm --clean gemini-voice-input.spec
-python scripts/package_release.py --tag v1.0.0
+git clone https://github.com/Fuku2020/gemini-voice-input.git
+cd gemini-voice-input
+.\install.bat
 ```
 
-本机产物在 `dist/release`，包括 ZIP、SHA-256 文件和 `version.json`。本机清单没有公开下载地址。发版前核对 [第三方分发说明](THIRD_PARTY.md)，更新 `version.py` 和 `RELEASE_NOTES.md`。发行工作流只接受与代码中版本完全相符的 `vX.Y.Z` 标签。手动运行时需指定已存在的标签。工作流会先测试和打包，再把 ZIP 和清单交给有发布权限的任务。
+安装完成后，日常双击 **`启动语音输入.bat`** 或 **`静默启动语音输入.vbs`** 即可在托盘常驻运行。
 
-项目许可证为 [MIT](LICENSE)。第三方依赖适用各自的许可证。
+---
+
+## 每日 1,300 次免费三级兜底
+
+基于 Google AI Studio 免费层每日额度，程序内置三级自动轮换与两段式智能冷却策略，日常高频语音输入无需手动切换模型：
+
+<p align="center">
+  <img src="./assets/readme/quota-routing.svg" width="100%" alt="每日 1,300 次免费三级自动兜底链路：Gemini Transcribe 1（300次/天）到 3.5 Flash-Lite（500次/天）到 3.1 Flash-Lite（500次/天），以及可选 Faster-Whisper 本地离线模型">
+</p>
+
+- **实时流式识别 + 动态纠错**：首选 `gemini-transcribe-live-1`（300 次/天），边说边出字并根据后续语义实时修正前文同音词与标点。
+- **两段式限流保护**：某模型首次触发 429 限流时先短冷却再自动尝试回切主力；再次触发则当日自动切往下一梯队（`3.5 Flash-Lite` 500 次/天 → `3.1 Flash-Lite` 500 次/天），整天不断线。
+- **按需启用本地离线（默认 0 MB）**：默认不附带、不下载任何离线权重，保持程序极简轻量；如需断网兜底或纯本地识别，可在设置中心一键下载 **Faster-Whisper**（Base ~145 MB / Small ~480 MB）。
+
+---
+
+## 现代设置中心
+
+右键系统托盘图标即可打开本地设置中心，所有外观与引擎参数可视化调节并即时生效：
+
+<p align="center">
+  <img src="./assets/readme/showcase-settings.png" width="100%" alt="Gemini Voice Input 设置中心外观与悬浮窗界面：实时交互预览舞台、4 套主题切换、宽高与字号滑块及图形化快捷键录入">
+</p>
+
+- **实时交互预览舞台**：在浅色、深色、壁纸三种背景下实时预览单行/展开态，微调胶囊宽度、高度、展开高度与字号，并支持桌面真机试看。
+- **图形化自定义快捷键**：点击录入任意组合键（如 `Alt+E`、`Ctrl+Shift+Space` 或单键 `F9`），无需手动改配置文件。
+- **防丢字保护**：自动保留最近 **20 条**转写记录，支持关键词搜索与一键复制；上屏完成后自动恢复原剪贴板内容，不覆盖你原本复制的文本。
+
+<p align="center">
+  <img src="./assets/readme/showcase-engine.png" width="100%" alt="Gemini Voice Input 引擎与高级界面：今日 1,300 次免费额度监控与重置倒计时、三种识别模式切换及按需本地离线模型安装">
+</p>
+
+- **今日额度可视化监控**：直观显示各模型当日已用/剩余次数，以及距离太平洋时间午夜重置的实时倒计时。
+- **三种识别模式随切**：支持「实时流优先」「润色批处理（适合长段落去口癖补标点）」「纯本地离线（零网络、零 Key）」。
+- **软件内一键升级**：开启更新源后支持应用内查看更新说明并一键升级，升级过程 **100% 保留**个人 API Key、悬浮窗设置、转写历史与已下载的本地离线模型。
+
+---
+
+## 常用操作速查
+
+| 操作 / 场景 | 默认方式 | 说明 |
+| --- | --- | --- |
+| 开始 / 结束录音 | `Alt+E` | 可在设置中心改为任意组合键或 `F1`–`F12` |
+| 确认并立即上屏 | `Enter` 或点击胶囊 `✓` | 自动粘贴到当前光标处，并恢复原剪贴板 |
+| 取消本次录音 | `Esc` 或点击胶囊 `✕` | 立即隐藏胶囊，不写入任何文字 |
+| 展开 / 收起全文 | 双击胶囊或点击展开箭头 | 文字增多时默认自动向上换行长高 |
+| 找回漏贴文字 | 托盘 → 设置中心 → 最近转写 | 自动保存最近 20 条记录，一键复制 |
+| 开机自启 | 设置中心开关 | 使用当前 Windows 用户启动文件夹，随时可关 |
+
+---
+
+## 隐私、本机数据与更新
+
+- **本地数据存储**：API Key（`.env`）、悬浮窗外观、最近 20 条转写历史、配额统计与按需下载的离线模型（`local_models`）均仅保存在本机程序目录，不上传至任何第三方服务器。
+- **云端与离线边界**：云端模式仅向 Google 发送转写所需的音频与身份验证信息（用量与规则以 Google AI Studio 当前政策为准）；若希望音频完全留在本机，切至**纯本地离线模式**即可。
+- **软件更新说明**：检查更新默认关闭。如需开启应用内检查与升级，可在程序旁的 `.env` 中配置 `UPDATE_REPO=Fuku2020/gemini-voice-input`（或通过 `UPDATE_FEED_URL` 指定 HTTPS 清单）。绿色版仅安装通过 SHA-256 校验的完整包，且在启动验证失败时自动回滚至旧版。
+
+<details>
+<summary>更新意外中断时的手动恢复说明</summary>
+
+1. 先确认旧程序与替换程序均已完全退出。
+2. 保留目录中的 `.gvi-update-*` 暂存目录以备核对，确认程序文件恢复正常后再移除 `.gvi-update-active`。
+3. 若不确定哪些程序文件发生变动，可将原版绿色 ZIP 解压到新目录，再把原目录下的 `.env`、`ui_settings.json`、`history.json`、`quota_state.json` 及 `local_models` 复制过去即可。
+
+</details>
+
+---
+
+## 关于作者与联系
+
+本项目由 **深算AI · 远山** 开发与维护。如在使用中遇到问题、有功能建议或希望交流技术，欢迎通过 Issue 或微信联系：
+
+- 联系微信：`_yshan001`
+- 相关产品：[DeepSuan API](https://api.yuanshancrm.asia) · [DeepSuan Quant](https://eaquant.io)
+
+<p>
+  <img src="./assets/wechat_yuanshan.jpg" width="196" alt="远山联系微信 _yshan001 二维码">
+</p>
+
+---
+
+## 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。第三方依赖与分发许可说明见 [THIRD_PARTY.md](THIRD_PARTY.md)。

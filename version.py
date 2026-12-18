@@ -3,11 +3,13 @@ import os
 
 VERSION = "1.0.0"
 APP_NAME = "Gemini Voice Input"
-DEFAULT_GITHUB_REPO = ""
+DEFAULT_GITHUB_REPO = "Fuku2020/gemini-voice-input"
 
 
 def update_settings():
+    configured_repo = os.environ.get("UPDATE_REPO", "").strip()
+    repo = configured_repo or DEFAULT_GITHUB_REPO
     return (
-        os.environ.get("UPDATE_REPO", DEFAULT_GITHUB_REPO).strip(),
+        repo,
         os.environ.get("UPDATE_FEED_URL", "").strip(),
     )

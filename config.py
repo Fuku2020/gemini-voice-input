@@ -44,7 +44,8 @@ LOCAL_ASR_MODEL=base
 # 单次最大录音时长（秒），防止忘关
 MAX_RECORD_SECONDS=180
 
-# Optional release source (leave both empty to disable automatic checks)
+# Optional release source. A blank UPDATE_REPO uses the default repository.
+# Set UPDATE_FEED_URL to use an HTTPS mirror feed instead.
 UPDATE_REPO=
 UPDATE_FEED_URL=
 """
