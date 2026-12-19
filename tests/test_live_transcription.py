@@ -23,11 +23,12 @@ def transcription(text=None, finished=None, span=None):
     return types.Transcription(text=text, finished=finished, words=words)
 
 
-def content(text=None, *, finished=None, span=None, interim=None, close=None, model=None):
+def content(text=None, *, finished=None, span=None, interim=None, close=None, gen_complete=None, model=None):
     return types.LiveServerContent(
         input_transcription=transcription(text, finished, span) if text is not None or finished else None,
         interim_input_transcription=transcription(interim) if interim is not None else None,
         turn_complete=close,
+        generation_complete=gen_complete,
         model_turn=types.Content(parts=[types.Part(text=model)]) if model is not None else None,
     )
 
@@ -165,3 +166,138 @@ class ReceiverAndPasteTests(unittest.IsolatedAsyncioTestCase):
         paste.assert_called_once_with(expected, restore_clipboard=True)
         self.assertEqual(history.call_count, 1)
         self.assertEqual(history.call_args.args[0], expected)
+
+    async def test_waits_for_delayed_post_end_final_and_generation_complete(self):
+        """Regression: pressing Enter before Live finishes transcribing must wait past 0.55s
+        until post-audio_stream_end FINAL + generation_complete arrive, never truncating the tail.
+        """
+        import time
+
+        stream_ended = asyncio.Event()
+        partial_interim = "那我们刚刚派的独立的机器人去做"
+        complete_final = "那我们刚刚派的独立的机器人去做任务有没有完成？"
+
+        class DelayedFinalServer:
+            async def receive(self):
+                yield SimpleNamespace(server_content=content(interim=partial_interim))
+                await stream_ended.wait()
+                # Simulate real Gemini Live SMART latency (>0.55s) before emitting FINAL + generation_complete
+                await asyncio.sleep(0.85)
+                yield SimpleNamespace(server_content=content(complete_final))
+                yield SimpleNamespace(server_content=content(gen_complete=True))
+                await asyncio.Future()
+
+            async def send_realtime_input(self, **kwargs):
+                if kwargs.get("audio_stream_end"):
+                    stream_ended.set()
+
+        server = DelayedFinalServer()
+
+        @asynccontextmanager
+        async def connect(**kwargs):
+            yield server
+
+        live = LiveTranscribeSession("synthetic")
+        with patch("gemini_voice_input.transcriber.genai.Client", return_value=SimpleNamespace(
+                aio=SimpleNamespace(live=SimpleNamespace(connect=connect)))):
+            live.start(asyncio.get_running_loop())
+            live.push_pcm(b"\x01\x00" * 640)
+            await asyncio.sleep(0.05)
+            t0 = time.monotonic()
+            result = await asyncio.to_thread(live.finish_and_get_text, 5.0, time.monotonic())
+            elapsed = time.monotonic() - t0
+
+        self.assertIsNone(live.error)
+        self.assertFalse(live.tail_incomplete)
+        self.assertEqual(result, complete_final)
+        # Should finish promptly (~0.85s + 0.12s settle), well before the 4.5s timeout
+        self.assertLess(elapsed, 2.2)
+
+    async def test_already_settled_before_stop_exits_quickly(self):
+        """When user paused silently and FINAL + generation_complete already arrived before Enter,
+        stopping should finish quickly without waiting for a second post-end FINAL.
+        """
+        import time
+
+        settled = asyncio.Event()
+        expected = "我已经说完并且停顿了两秒。"
+
+        class PreSettledServer:
+            async def receive(self):
+                yield SimpleNamespace(server_content=content(expected))
+                yield SimpleNamespace(server_content=content(gen_complete=True))
+                settled.set()
+                await asyncio.Future()
+
+            async def send_realtime_input(self, **kwargs):
+                pass
+
+        server = PreSettledServer()
+
+        @asynccontextmanager
+        async def connect(**kwargs):
+            yield server
+
+        live = LiveTranscribeSession("synthetic")
+        with patch("gemini_voice_input.transcriber.genai.Client", return_value=SimpleNamespace(
+                aio=SimpleNamespace(live=SimpleNamespace(connect=connect)))):
+            live.start(asyncio.get_running_loop())
+            last_voice = time.monotonic() - 2.0
+            live.push_pcm(b"\x00\x00" * 640)
+            await asyncio.wait_for(settled.wait(), timeout=2.0)
+            t0 = time.monotonic()
+            result = await asyncio.to_thread(live.finish_and_get_text, 5.0, last_voice)
+            elapsed = time.monotonic() - t0
+
+        self.assertIsNone(live.error)
+        self.assertFalse(live.tail_incomplete)
+        self.assertEqual(result, expected)
+        self.assertLess(elapsed, 1.2)
+
+    async def test_tail_incomplete_triggers_batch_fallback_on_finalize(self):
+        """If Live never finalizes the tail, _finalize_worker falls back to batch transcription."""
+        with patch("logging.FileHandler", return_value=logging.NullHandler()), patch("logging.basicConfig"):
+            from gemini_voice_input.app import GeminiVoiceInputApp
+
+        incomplete_live = SimpleNamespace(
+            error=None,
+            tail_incomplete=True,
+            is_silently_stalled=lambda *a, **kw: False,
+            finish_and_get_text=lambda timeout=7.5, last_voice_monotonic=0.0: "那我们刚刚派的独立的机器人去做",
+        )
+        transcriber = Mock()
+        transcriber.transcribe_batch_fallback.return_value = (
+            "那我们刚刚派的独立的机器人去做任务有没有完成？",
+            "gemini-3.5-flash-lite",
+        )
+        app = SimpleNamespace(
+            cfg={
+                "preferred_mode": "live",
+                "live_model": "gemini-transcribe-live-1",
+                "api_key": "synthetic",
+                "restore_clipboard": True,
+                "enable_sound": False,
+                "local_fallback_enabled": False,
+            },
+            transcriber=transcriber,
+            overlay=Mock(),
+            local_asr=None,
+            _set_state=Mock(),
+            _target_hwnd=0,
+            _overlay_dismissed_during_processing=False,
+        )
+        with patch("gemini_voice_input.app.append_history") as history, \
+                patch("gemini_voice_input.app.paste_text_at_cursor") as paste, \
+                patch("gemini_voice_input.app.record_model_call"), \
+                patch("gemini_voice_input.app.play_beep"):
+            await asyncio.to_thread(
+                GeminiVoiceInputApp._finalize_worker,
+                app,
+                b"\x01\x00" * 16000,
+                incomplete_live,
+                8.0,
+            )
+
+        transcriber.transcribe_batch_fallback.assert_called_once()
+        paste.assert_called_once_with("那我们刚刚派的独立的机器人去做任务有没有完成？", restore_clipboard=True)
+        self.assertEqual(history.call_args.args[0], "那我们刚刚派的独立的机器人去做任务有没有完成？")

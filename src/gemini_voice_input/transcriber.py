@@ -340,6 +340,8 @@ class LiveTranscribeSession:
         self.started_monotonic: float = 0.0
         self.last_rx_monotonic: float = 0.0
         self.rx_count: int = 0
+        self.tail_incomplete: bool = False
+        self._stop_last_voice_monotonic: float = 0.0
 
     def start(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
@@ -366,7 +368,12 @@ class LiveTranscribeSession:
             return False
         return (last_voice_monotonic - self.last_rx_monotonic) >= stale_gap_sec
 
-    def finish_and_get_text(self, timeout: float = 5.0) -> str:
+    def finish_and_get_text(
+        self,
+        timeout: float = 7.5,
+        last_voice_monotonic: float = 0.0,
+    ) -> str:
+        self._stop_last_voice_monotonic = float(last_voice_monotonic or 0.0)
         if self._loop and self._audio_queue:
             try:
                 self._loop.call_soon_threadsafe(self._audio_queue.put_nowait, None)
@@ -405,12 +412,20 @@ class LiveTranscribeSession:
             logger.info("Live session connected: %s (v1beta SMART + interim)", self.model)
 
             stream_ended = asyncio.Event()
+            stream_end_time = [0.0]
             last_rx_time = [0.0]
+            last_final_rx_time = [0.0]
+            last_complete_rx_time = [0.0]
+            post_end_got_any_rx = [False]
+            post_end_got_final = [False]
+            post_end_got_complete = [False]
 
             async def sender():
                 while True:
                     chunk = await self._audio_queue.get()
                     if chunk is None:
+                        stream_end_time[0] = time.monotonic()
+                        stream_ended.set()
                         try:
                             await asyncio.wait_for(
                                 session.send_realtime_input(audio_stream_end=True),
@@ -418,8 +433,9 @@ class LiveTranscribeSession:
                             )
                         except Exception:
                             pass
-                        last_rx_time[0] = time.monotonic()
-                        stream_ended.set()
+                        now_end = time.monotonic()
+                        stream_end_time[0] = now_end
+                        last_rx_time[0] = max(last_rx_time[0], now_end)
                         break
                     await asyncio.wait_for(
                         session.send_realtime_input(
@@ -440,10 +456,36 @@ class LiveTranscribeSession:
                     async for response in session.receive():
                         received = True
                         sc = getattr(response, "server_content", None)
-                        if not sc or not self._text.update(sc):
+                        if not sc:
                             continue
+                        it = getattr(sc, "input_transcription", None)
+                        iit = getattr(sc, "interim_input_transcription", None)
+                        got_final = bool(it and (it.text or getattr(it, "finished", None)))
+                        got_interim = bool(iit and iit.text is not None)
+                        got_complete = bool(
+                            getattr(sc, "generation_complete", False)
+                            or getattr(sc, "turn_complete", False)
+                            or (it and getattr(it, "finished", False))
+                        )
+                        changed = self._text.update(sc)
                         now_rx = time.monotonic()
-                        last_rx_time[0] = now_rx
+                        if got_final:
+                            last_final_rx_time[0] = now_rx
+                            if stream_ended.is_set():
+                                post_end_got_final[0] = True
+                                post_end_got_any_rx[0] = True
+                            last_rx_time[0] = now_rx
+                        elif got_interim:
+                            if stream_ended.is_set():
+                                post_end_got_any_rx[0] = True
+                            last_rx_time[0] = now_rx
+                        if got_complete:
+                            last_complete_rx_time[0] = now_rx
+                            if stream_ended.is_set():
+                                post_end_got_complete[0] = True
+                            last_rx_time[0] = now_rx
+                        if not changed:
+                            continue
                         self.last_rx_monotonic = now_rx
                         self.rx_count += 1
                         final, interim = self._text.snapshot()
@@ -471,12 +513,60 @@ class LiveTranscribeSession:
                     task.result()
                 if not send_task.done():
                     raise ConnectionError("live receive ended before audio stream")
-                # Model turn completion can precede the last input event.
-                deadline = time.monotonic() + 2.5
-                while not recv_task.done() and time.monotonic() < deadline:
-                    if any(self._text.snapshot()) and time.monotonic() - last_rx_time[0] >= 0.55:
+
+                # Wait for Gemini Live SMART finalization after audio_stream_end=True.
+                # Previously exiting after 0.55s whenever any earlier text existed truncated
+                # tail words whenever the server took 0.6s-1.5s to emit the final segment.
+                end_ts = stream_end_time[0] or time.monotonic()
+                last_voice = self._stop_last_voice_monotonic
+                has_interim_at_end = bool(self._text.interim and self._text.interim.text)
+                already_settled_before_end = (
+                    self._text.seen_input
+                    and not has_interim_at_end
+                    and last_final_rx_time[0] > 0.0
+                    and last_complete_rx_time[0] > 0.0
+                    and last_voice > 0.0
+                    and last_final_rx_time[0] >= last_voice + 0.8
+                    and end_ts >= last_voice + 1.2
+                )
+
+                base_deadline = end_ts + 4.5
+                hard_deadline = end_ts + 6.0
+                exited_by_timeout = False
+                while not recv_task.done():
+                    now = time.monotonic()
+                    effective_deadline = min(hard_deadline, max(base_deadline, last_rx_time[0] + 1.5))
+                    if now >= effective_deadline:
+                        exited_by_timeout = True
                         break
-                    await asyncio.sleep(0.05)
+
+                    has_text = any(self._text.snapshot())
+                    has_interim = bool(self._text.interim and self._text.interim.text)
+
+                    if already_settled_before_end and not post_end_got_any_rx[0] and has_text and not has_interim:
+                        if now - end_ts >= 0.35:
+                            break
+                    elif post_end_got_final[0] and post_end_got_complete[0] and not has_interim:
+                        if now - last_rx_time[0] >= 0.12:
+                            break
+                    elif post_end_got_final[0] and not has_interim:
+                        if now - last_rx_time[0] >= 0.50:
+                            break
+                    elif post_end_got_complete[0] and has_text and not has_interim and self._text.seen_input:
+                        if now - last_rx_time[0] >= 0.20:
+                            break
+
+                    await asyncio.sleep(0.04)
+
+                if exited_by_timeout:
+                    has_interim_now = bool(self._text.interim and self._text.interim.text)
+                    if has_interim_now or (
+                        not post_end_got_final[0]
+                        and not already_settled_before_end
+                        and last_voice > 0.0
+                    ):
+                        self.tail_incomplete = True
+
                 if recv_task.done():
                     recv_task.result()
             finally:

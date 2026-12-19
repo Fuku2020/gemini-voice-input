@@ -69,6 +69,7 @@ for _net_logger in ("httpx", "httpx2", "httpcore", "urllib3", "google_genai", "h
 SAMPLE_RATE = 16000
 CHANNELS = 1
 BLOCKSIZE = 640  # 40ms chunks at 16kHz for snappier real-time streaming
+STOP_TAIL_DRAIN_SECONDS = 0.22  # Brief mic drain on Enter/stop to avoid clipping the final syllable
 
 
 def make_tray_icon_image(color: str) -> Image.Image:
@@ -361,19 +362,30 @@ class GeminiVoiceInputApp:
             logger.info("Processing overlay dismissed to background; transcription continues.")
 
     def _stop_and_transcribe_locked(self) -> None:
-        duration = time.monotonic() - self._record_start_time
+        press_duration = time.monotonic() - self._record_start_time
         target_hwnd = self._target_hwnd
-        last_voice_time = self._last_voice_time
-        voiced_seconds = self._voiced_seconds
-        pcm_bytes = self._stop_stream_locked()
+        stream = self._stream
         live_session = self._live_session
-        self._live_session = None
+        pcm_chunks = self._pcm_chunks
+        record_start_time = self._record_start_time
+
+        self.hotkey.set_recording_keys_active(False)
+        if self._max_timer:
+            self._max_timer.cancel()
+            self._max_timer = None
         self._overlay_dismissed_during_processing = False
 
         play_beep("stop", self.cfg["enable_sound"])
 
-        if duration < 0.25 or len(pcm_bytes) < SAMPLE_RATE * 2 * 0.2:
-            logger.info("Recording too short (%.2fs), ignoring.", duration)
+        if press_duration < 0.25:
+            self._stop_stream_locked()
+            if live_session:
+                try:
+                    live_session.finish_and_get_text(timeout=0.5)
+                except Exception:
+                    pass
+            self._live_session = None
+            logger.info("Recording too short (%.2fs), ignoring.", press_duration)
             self.overlay.hide()
             self._set_state("ready", "录音太短已忽略")
             return
@@ -381,16 +393,60 @@ class GeminiVoiceInputApp:
         self._set_state("processing")
         self.overlay.show_processing()
         threading.Thread(
-            target=self._finalize_worker,
-            args=(pcm_bytes, live_session, duration),
-            kwargs={
-                "target_hwnd": target_hwnd,
-                "last_voice_time": last_voice_time,
-                "voiced_seconds": voiced_seconds,
-                "is_retry": False,
-            },
+            target=self._drain_and_finalize_worker,
+            args=(stream, pcm_chunks, live_session, record_start_time, target_hwnd),
             daemon=True,
         ).start()
+
+    def _drain_and_finalize_worker(
+        self,
+        stream: Optional[sd.InputStream],
+        pcm_chunks: list[bytes],
+        live_session: Optional[LiveTranscribeSession],
+        record_start_time: float,
+        target_hwnd: int,
+    ) -> None:
+        # Keep the mic stream draining briefly after Enter/stop so the OS audio buffer
+        # and the speaker's final syllable are captured cleanly before ending the stream.
+        if stream is not None and STOP_TAIL_DRAIN_SECONDS > 0:
+            time.sleep(STOP_TAIL_DRAIN_SECONDS)
+
+        with self.lock:
+            if stream is not None:
+                try:
+                    stream.stop()
+                    stream.close()
+                except Exception:
+                    pass
+            if self._stream is stream:
+                self._stream = None
+            if self._live_session is live_session:
+                self._live_session = None
+            last_voice_time = self._last_voice_time
+            voiced_seconds = self._voiced_seconds
+            pcm_bytes = b"".join(pcm_chunks)
+            duration = time.monotonic() - record_start_time
+
+        if len(pcm_bytes) < SAMPLE_RATE * 2 * 0.2:
+            if live_session:
+                try:
+                    live_session.finish_and_get_text(timeout=0.5)
+                except Exception:
+                    pass
+            logger.info("Recording audio too short (%d bytes), ignoring.", len(pcm_bytes))
+            self.overlay.hide()
+            self._set_state("ready", "录音太短已忽略")
+            return
+
+        self._finalize_worker(
+            pcm_bytes,
+            live_session,
+            duration,
+            target_hwnd=target_hwnd,
+            last_voice_time=last_voice_time,
+            voiced_seconds=voiced_seconds,
+            is_retry=False,
+        )
 
     def _refresh_tray_menu(self) -> None:
         tray = getattr(self, "tray_icon", None)
@@ -578,8 +634,14 @@ class GeminiVoiceInputApp:
             # 1. Try Live session result first
             if live_session is not None:
                 try:
-                    live_timeout = 5.5 if duration > 45.0 else 4.5
-                    live_text = live_session.finish_and_get_text(timeout=live_timeout)
+                    live_timeout = 8.0 if duration > 45.0 else 7.5
+                    try:
+                        live_text = live_session.finish_and_get_text(
+                            timeout=live_timeout,
+                            last_voice_monotonic=last_voice_time,
+                        )
+                    except TypeError:
+                        live_text = live_session.finish_and_get_text(timeout=live_timeout)
                     partial_live_text = (live_text or "").strip()
                     stalled = (
                         hasattr(live_session, "is_silently_stalled")
@@ -587,6 +649,7 @@ class GeminiVoiceInputApp:
                             duration, last_voice_time, voiced_seconds
                         )
                     )
+                    tail_incomplete = bool(getattr(live_session, "tail_incomplete", False))
                     if live_session.error:
                         if is_rate_limit_error(live_session.error):
                             self.transcriber.mark_cooldown(self.cfg["live_model"])
@@ -603,6 +666,12 @@ class GeminiVoiceInputApp:
                             duration,
                         )
                         _set_status("长语音实时流中断，正在完整重转…")
+                    elif tail_incomplete:
+                        logger.warning(
+                            "Live session did not finalize tail after stop (audio=%.1fs); falling back to batch.",
+                            duration,
+                        )
+                        _set_status("实时流尾音未收口，正在完整补转…")
                     elif live_text:
                         text = live_text
                         used_model = self.cfg["live_model"]
