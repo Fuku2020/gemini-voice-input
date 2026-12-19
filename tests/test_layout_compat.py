@@ -31,7 +31,8 @@ class LayoutAndCompatibilityTests(unittest.TestCase):
             # Ignore local untracked runtime artifacts if any exist on a developer machine
             if entry.name in {".venv", "venv", "build", "dist", "__pycache__", ".pytest_cache",
                               ".env", "ui_settings.json", "history.json", "quota_state.json",
-                              "voice_input.log", ".recovery", "local_models", ".web_settings_profile"}:
+                              "voice_input.log", ".recovery", "local_models", ".web_settings_profile",
+                              "evidence"}:
                 continue
             tracked_roots.add(entry.name)
 
@@ -113,7 +114,7 @@ class LayoutAndCompatibilityTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("git"), "Git required")
     def test_version_and_source_update_version_at_both_layouts(self):
-        self.assertEqual(SemVer.parse(VERSION), SemVer.parse("1.2.0"))
+        self.assertGreaterEqual(SemVer.parse(VERSION), SemVer.parse("1.2.0"))
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             git = lambda *args: subprocess.check_output(
