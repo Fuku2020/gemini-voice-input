@@ -10,9 +10,9 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from portable import APP_DIR, MANIFEST, program_file, read_manifest, sha
-from version import VERSION
+sys.path.insert(0, str(ROOT / "src"))
+from gemini_voice_input.portable import APP_DIR, MANIFEST, program_file, read_manifest, sha
+from gemini_voice_input.version import VERSION
 
 LICENSE_WORDS = re.compile(r"^(?:licen[cs]e|copying|notice|authors|copyright)(?:[._-].*)?$", re.I)
 BUILD_ONLY = {"pyinstaller", "pyinstaller_hooks_contrib", "altgraph", "pefile",
@@ -22,7 +22,7 @@ BUILD_ONLY = {"pyinstaller", "pyinstaller_hooks_contrib", "altgraph", "pefile",
 
 def write_notices(destination):
     with destination.open("w", encoding="utf-8") as output:
-        output.write((ROOT / "THIRD_PARTY_NOTICES.md").read_text("utf-8") + "\n\n")
+        output.write((ROOT / "docs" / "THIRD_PARTY_NOTICES.md").read_text("utf-8") + "\n\n")
         for dist in sorted(importlib.metadata.distributions(), key=lambda item: item.name.lower()):
             if dist.name.lower().replace("-", "_") in BUILD_ONLY:
                 continue
@@ -64,7 +64,7 @@ def archive(dist, output, tag, repo=""):
         if zipped.testzip():
             raise SystemExit("ZIP failed integrity check.")
     digest = sha(zip_path)
-    notes = (ROOT / "RELEASE_NOTES.md").read_text("utf-8")
+    notes = (ROOT / "docs" / "RELEASE_NOTES.md").read_text("utf-8")
     version_json = {
         "version": VERSION, "published_at": datetime.now(timezone.utc).isoformat(),
         "notes": notes, "download_url": f"https://github.com/{repo}/releases/download/{tag}/{name}" if repo else "",

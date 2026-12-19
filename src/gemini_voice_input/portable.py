@@ -7,8 +7,8 @@ import shutil
 import stat
 import zipfile
 
-from paths import RESOURCE_DIR
-from updater import HEX_SHA, UpdateError
+from .paths import RESOURCE_DIR, get_portable_replace_script
+from .updater import HEX_SHA, UpdateError
 
 APP_DIR = "GeminiVoiceInput"
 APP_EXE = "GeminiVoiceInput.exe"
@@ -164,7 +164,7 @@ def _extract(archive, output, version):
 
 
 def prepare_portable(archive, stage, root, version):
-    from version import VERSION
+    from .version import VERSION
     try:
         new_root = stage / "payload"
         new = _extract(archive, new_root, version)
@@ -194,7 +194,7 @@ def prepare_portable(archive, stage, root, version):
                 changes.append({"path": rel, "before": before.lower(), "after": after.lower()})
         (stage / "portable-plan.json").write_text(json.dumps({"from": VERSION, "to": version, "changes": changes}), encoding="utf-8")
         script = stage / "portable_replace.ps1"
-        shutil.copyfile(RESOURCE_DIR / script.name, script)
+        shutil.copyfile(get_portable_replace_script(RESOURCE_DIR), script)
         return script
     except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError):
         raise UpdateError("invalid_distribution") from None

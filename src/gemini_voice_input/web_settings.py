@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pyperclip
 
-from config import (
+from .config import (
     ENV_PATH,
     LOG_PATH,
     history_snapshot,
@@ -35,13 +35,13 @@ from config import (
     set_autostart,
 )
 
-from paths import DATA_DIR, RESOURCE_DIR
-from history_store import DEFAULT_RETENTION, history_query, retention_values
-from handoff import restart_result
-from updater import UpdateManager
+from .paths import DATA_DIR, RESOURCE_DIR, SETTINGS_HTML_PATH
+from .history_store import DEFAULT_RETENTION, history_query, retention_values
+from .handoff import restart_result
+from .updater import UpdateManager
 
 logger = logging.getLogger("voice_input")
-HTML_PATH = RESOURCE_DIR / "settings_ui.html"
+HTML_PATH = SETTINGS_HTML_PATH
 WEB_PROFILE_DIR = DATA_DIR / ".web_settings_profile"
 PUBLIC_ASSETS = {
     "/assets/wechat_yuanshan.jpg": ("wechat_yuanshan.jpg", "image/jpeg"),

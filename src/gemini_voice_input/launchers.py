@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from paths import DATA_DIR, FROZEN, RESOURCE_DIR
+from .paths import DATA_DIR, FROZEN, RESOURCE_DIR, get_icon_path
 
 LINK_NAME = "Gemini 语音输入.lnk"
 POWERSHELL = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -50,7 +50,7 @@ def launch_command(data=DATA_DIR):
 
 def write_shortcut(path):
     command = launch_command()
-    icon = command[0] if FROZEN else str(RESOURCE_DIR / "voice_input.ico")
+    icon = command[0] if FROZEN else str(get_icon_path(RESOURCE_DIR))
     env = dict(os.environ, GVI_LINK=str(path), GVI_TARGET=command[0],
                GVI_ARGUMENTS=f'"{command[1]}"' if len(command) > 1 else "",
                GVI_WORK=str(DATA_DIR), GVI_ICON=icon)

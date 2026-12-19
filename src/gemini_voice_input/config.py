@@ -5,12 +5,12 @@ from pathlib import Path
 from threading import RLock
 from dotenv import load_dotenv, set_key
 
-from history_store import (
+from .history_store import (
     BYTES_PER_MB, DEFAULT_RETENTION, atomic_write, encode_json, history_stats,
     new_item, prune, read_history, retention_values, stage_bytes,
 )
-from paths import DATA_DIR, RESOURCE_DIR
-from launchers import startup_link, write_shortcut
+from .paths import DATA_DIR, RESOURCE_DIR
+from .launchers import startup_link, write_shortcut
 
 ENV_PATH = DATA_DIR / ".env"
 UI_SETTINGS_PATH = DATA_DIR / "ui_settings.json"

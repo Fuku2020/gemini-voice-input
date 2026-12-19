@@ -5,16 +5,21 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
 
-from handoff import GATE
-from portable import APP_DIR, MANIFEST, _extract, prepare_portable, program_file
-from source_update import prepare_source, run
-from updater import UpdateError
+_SRC = str(Path(__file__).resolve().parents[1] / "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from gemini_voice_input.handoff import GATE
+from gemini_voice_input.portable import APP_DIR, MANIFEST, _extract, prepare_portable, program_file
+from gemini_voice_input.source_update import prepare_source, run
+from gemini_voice_input.updater import UpdateError
 
 
 DATA = {
@@ -64,7 +69,7 @@ class PortableTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.live = self.root / "live"
         self.next = self.root / "next"
-        from version import VERSION
+        from gemini_voice_input.version import VERSION
         install(self.live, PROGRAM | {"_internal/obsolete.dll": b"obsolete"}, VERSION)
         for key, value in DATA.items():
             path = self.live / key
@@ -100,7 +105,7 @@ class PortableTests(unittest.TestCase):
         manifest = _extract(legacy_zip, self.stage / "legacy-payload", "2.0.0")
         self.assertIn("THIRD_PARTY_NOTICES.txt", manifest["files"])
         legacy_live = self.root / "legacy-live"
-        from version import VERSION
+        from gemini_voice_input.version import VERSION
         install(legacy_live, legacy_program, VERSION)
         upgrade_stage = self.stage / "legacy-upgrade"
         upgrade_stage.mkdir()
@@ -204,14 +209,14 @@ class GitUpdateTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0)
             return actual(cmd, *args, **kwargs)
 
-        with patch("source_update.subprocess.run", side_effect=run_command):
+        with patch("gemini_voice_input.source_update.subprocess.run", side_effect=run_command):
             prepare_source(self.live, self.stage, "2.0.0")
         (self.live / GATE).write_text(self.stage.name, "ascii")
         (self.stage / "handoff.json").write_text(json.dumps({"pid": 1, "created": 2, "command": []}), "utf-8")
 
     def test_source_fast_forward_and_data_preservation(self):
         self.prep()
-        with patch("source_update._wait_old"), patch("source_update._restart") as restart:
+        with patch("gemini_voice_input.source_update._wait_old"), patch("gemini_voice_input.source_update._restart") as restart:
             run(self.stage)
         self.assertEqual(self.git(self.live, "rev-parse", "HEAD"), self.git(self.remote, "rev-parse", "HEAD"))
         self.assertEqual(restart.call_count, 1)
@@ -220,7 +225,7 @@ class GitUpdateTests(unittest.TestCase):
 
     def test_source_restores_on_failed_restart(self):
         self.prep()
-        with patch("source_update._wait_old"), patch("source_update._restart",
+        with patch("gemini_voice_input.source_update._wait_old"), patch("gemini_voice_input.source_update._restart",
                  side_effect=[UpdateError("restart_failed"), None]) as restart:
             run(self.stage)
         self.assertEqual(self.git(self.live, "rev-parse", "HEAD"), self.old)

@@ -7,8 +7,8 @@ from pathlib import Path
 from threading import RLock
 from typing import Optional
 
-from history_store import atomic_write, encode_json
-from paths import DATA_DIR
+from .history_store import atomic_write, encode_json
+from .paths import DATA_DIR
 
 RECOVERY_DIR = DATA_DIR / ".recovery"
 FAILED_AUDIO_PATH = RECOVERY_DIR / "last_failed.wav"

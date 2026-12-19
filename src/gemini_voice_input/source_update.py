@@ -13,8 +13,14 @@ import sys
 import time
 import uuid
 
-from handoff import GATE, STAGE_ENV
-from updater import SemVer, UpdateError
+if __name__ == "__main__" and not __package__:
+    _src_dir = str(Path(__file__).resolve().parents[1])
+    if _src_dir not in sys.path:
+        sys.path.insert(0, _src_dir)
+    __package__ = "gemini_voice_input"
+
+from .handoff import GATE, STAGE_ENV
+from .updater import SemVer, UpdateError
 
 PROTECTED_NAMES = {
     "ui_settings.json", "history.json", "quota_state.json", "voice_input.log",
@@ -122,8 +128,11 @@ def _verify_change(root, old, new):
 
 
 def _version_at(root, commit):
+    raw = git(root, "show", f"{commit}:src/gemini_voice_input/version.py", optional=True)
+    if raw is None:
+        raw = git(root, "show", f"{commit}:version.py")
     try:
-        tree = ast.parse(git(root, "show", f"{commit}:version.py").decode("utf-8"))
+        tree = ast.parse(raw.decode("utf-8"))
         return next(SemVer.parse(ast.literal_eval(node.value))
                     for node in tree.body if isinstance(node, ast.Assign)
                     and any(isinstance(t, ast.Name) and t.id == "VERSION" for t in node.targets))
@@ -163,11 +172,11 @@ def prepare_source(root, stage, expected):
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                       creationflags=subprocess.CREATE_NO_WINDOW, timeout=10).returncode:
         raise UpdateError("venv_required")
-    from version import VERSION
+    from .version import VERSION
     meta = {"old": old, "new": new, "branch": branch, "dependencies": deps,
             "from_version": VERSION, "to_version": expected}
     (stage / "source-plan.json").write_text(json.dumps(meta), encoding="utf-8")
-    return [str(python), "-B", str(root / "source_update.py"), str(stage)]
+    return [str(python), "-B", str(root / "src" / "gemini_voice_input" / "source_update.py"), str(stage)]
 
 
 def _wait_old(pid, created):

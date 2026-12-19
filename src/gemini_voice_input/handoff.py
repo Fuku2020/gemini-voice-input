@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 import subprocess
 
-from launchers import launch_command
-from paths import DATA_DIR
+from .launchers import launch_command
+from .paths import DATA_DIR
 
 GATE = ".gvi-update-active"
 STAGE_ENV = "GVI_UPDATE_STAGE"

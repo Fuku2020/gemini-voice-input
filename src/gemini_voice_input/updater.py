@@ -15,9 +15,9 @@ import threading
 import time
 from urllib.parse import urlsplit, urljoin
 
-from launchers import POWERSHELL
-from paths import DATA_DIR, FROZEN, RESOURCE_DIR
-from version import VERSION, update_settings
+from .launchers import POWERSHELL
+from .paths import DATA_DIR, FROZEN, RESOURCE_DIR
+from .version import VERSION, update_settings
 
 MAX_FEED = 512 * 1024
 MAX_DOWNLOAD = 400 * 1024 * 1024
@@ -326,7 +326,7 @@ class UpdateManager:
                 self.job = {"state": "downloading" if FROZEN else "preflight", "progress": 15}
             stage = Path(tempfile.mkdtemp(prefix=".gvi-update-", dir=DATA_DIR))
             if FROZEN:
-                from portable import prepare_portable
+                from .portable import prepare_portable
                 archive = stage / "download.zip"
                 with archive.open("xb") as file:
                     digest = _transfer(release.url, release.hosts, MAX_DOWNLOAD, file)
@@ -336,7 +336,7 @@ class UpdateManager:
                 command = [str(POWERSHELL), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                            "-File", str(script), str(stage)]
             else:
-                from source_update import prepare_source
+                from .source_update import prepare_source
                 command = prepare_source(DATA_DIR, stage, release.version)
             with self.lock:
                 self.job = {"state": "restarting", "progress": 90}

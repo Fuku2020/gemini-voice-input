@@ -1,13 +1,19 @@
 import asyncio
 from contextlib import asynccontextmanager
 import logging
+from pathlib import Path
+import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from google.genai import types
 
-from transcriber import LiveTranscribeSession, _LiveText, _suffix_overlap
+_SRC = str(Path(__file__).resolve().parents[1] / "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from gemini_voice_input.transcriber import LiveTranscribeSession, _LiveText, _suffix_overlap
 
 
 def transcription(text=None, finished=None, span=None):
@@ -136,7 +142,7 @@ class ReceiverAndPasteTests(unittest.IsolatedAsyncioTestCase):
 
         callbacks = []
         live = LiveTranscribeSession("synthetic", on_text_update=lambda a, b: callbacks.append(a + b))
-        with patch("transcriber.genai.Client", return_value=SimpleNamespace(
+        with patch("gemini_voice_input.transcriber.genai.Client", return_value=SimpleNamespace(
                 aio=SimpleNamespace(live=SimpleNamespace(connect=connect)))):
             live.start(asyncio.get_running_loop())
             live.push_pcm(b"\0\0")
@@ -149,12 +155,12 @@ class ReceiverAndPasteTests(unittest.IsolatedAsyncioTestCase):
 
         # Import the real desktop finalize path without opening the production log.
         with patch("logging.FileHandler", return_value=logging.NullHandler()), patch("logging.basicConfig"):
-            from app import GeminiVoiceInputApp
+            from gemini_voice_input.app import GeminiVoiceInputApp
         app = SimpleNamespace(cfg={"preferred_mode": "live", "live_model": "mock",
                                    "restore_clipboard": True, "enable_sound": False},
                               transcriber=Mock(), overlay=Mock(), _set_state=Mock())
-        with patch("app.append_history") as history, patch("app.paste_text_at_cursor") as paste, \
-                patch("app.record_model_call"), patch("app.play_beep"):
+        with patch("gemini_voice_input.app.append_history") as history, patch("gemini_voice_input.app.paste_text_at_cursor") as paste, \
+                patch("gemini_voice_input.app.record_model_call"), patch("gemini_voice_input.app.play_beep"):
             await asyncio.to_thread(GeminiVoiceInputApp._finalize_worker, app, b"\0\0", live, 55.0)
         paste.assert_called_once_with(expected, restore_clipboard=True)
         self.assertEqual(history.call_count, 1)

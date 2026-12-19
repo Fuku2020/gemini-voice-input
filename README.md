@@ -42,10 +42,10 @@
 ```powershell
 git clone https://github.com/Fuku2020/gemini-voice-input.git
 cd gemini-voice-input
-.\install.bat
+.\scripts\install.bat
 ```
 
-安装完成后，日常双击 **`启动语音输入.bat`** 或 **`静默启动语音输入.vbs`** 即可在托盘常驻运行。
+安装完成后，日常双击 **`scripts\启动语音输入.bat`** 或 **`scripts\静默启动语音输入.vbs`**（或直接运行 `python app.py`）即可在托盘常驻运行。你的个人 `.env`、`history.json`、`ui_settings.json`、`local_models/` 等运行期数据继续保留在仓库根目录，老用户升级无缝兼容。
 
 ---
 
@@ -166,6 +166,27 @@ cd gemini-voice-input
 
 ---
 
+## 项目目录结构
+
+```text
+gemini-voice-input/
+├── .github/                  # GitHub Actions 自动化测试与 Windows 发版工作流
+├── assets/                   # 应用图标（voice_input.ico）与文档视觉资源
+├── docs/                     # 版本更新日志（RELEASE_NOTES.md）与第三方许可说明
+├── packaging/                # PyInstaller 打包配置（.spec、构建依赖与绿色版替换脚本）
+├── scripts/                  # 本地安装、一键启动脚本与发布包构建工具
+├── src/gemini_voice_input/   # 核心应用源码与 HTML5 设置中心界面
+├── tests/                    # 全量自动化单元测试
+├── .env.example              # 环境变量配置模板
+├── .gitignore                # 隐私与本机运行期文件忽略规则
+├── app.py                    # 根目录兼容启动入口（兼容快捷方式与开机自启）
+├── LICENSE                   # MIT 开源许可
+├── README.md                 # 项目主页说明
+└── requirements.txt          # 源码运行依赖
+```
+
+---
+
 ## 许可证
 
-本项目基于 [MIT License](LICENSE) 开源。第三方依赖与分发许可说明见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+本项目基于 [MIT License](LICENSE) 开源。版本更新日志见 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)，第三方依赖与分发许可说明见 [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)。

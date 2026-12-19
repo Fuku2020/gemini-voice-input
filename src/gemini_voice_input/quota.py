@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from paths import DATA_DIR
+from .paths import DATA_DIR
 
 QUOTA_PATH = DATA_DIR / "quota_state.json"
 

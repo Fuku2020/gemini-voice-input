@@ -3,7 +3,7 @@ from importlib.util import find_spec
 import tempfile
 from zoneinfo import ZoneInfo
 
-from paths import DATA_DIR, FROZEN, RESOURCE_DIR
+from .paths import DATA_DIR, FROZEN, RESOURCE_DIR, get_icon_path, get_settings_html_path
 
 
 def verify_bundle():
@@ -13,12 +13,12 @@ def verify_bundle():
     import sounddevice
     from google import genai
     from PIL import Image
-    from local_asr import LocalASRManager
+    from .local_asr import LocalASRManager
 
     ZoneInfo("America/Los_Angeles")
-    with Image.open(RESOURCE_DIR / "voice_input.ico") as image:
+    with Image.open(get_icon_path(RESOURCE_DIR)) as image:
         image.load()
-    if not (RESOURCE_DIR / "settings_ui.html").is_file():
+    if not get_settings_html_path(RESOURCE_DIR, RESOURCE_DIR).is_file():
         return 3
     assets = RESOURCE_DIR / "assets"
     with Image.open(assets / "wechat_yuanshan.jpg") as qr:

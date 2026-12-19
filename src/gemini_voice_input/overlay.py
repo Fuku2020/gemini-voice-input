@@ -9,7 +9,7 @@ from typing import Callable, Optional
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from config import save_overlay_position
+from .config import save_overlay_position
 
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32

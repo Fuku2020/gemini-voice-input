@@ -7,8 +7,8 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from paths import DATA_DIR, FROZEN
-from transcriber import clean_transcript_text, pcm16_to_wav_bytes
+from .paths import DATA_DIR, FROZEN
+from .transcriber import clean_transcript_text, pcm16_to_wav_bytes
 
 logger = logging.getLogger("voice_input")
 

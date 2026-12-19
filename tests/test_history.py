@@ -2,15 +2,20 @@ import datetime as dt
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-import config
-from history_store import DEFAULT_RETENTION, encode_json, history_query, new_item, prune, read_history
-from web_settings import WebSettingsServer
+_SRC = str(Path(__file__).resolve().parents[1] / "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from gemini_voice_input import config
+from gemini_voice_input.history_store import DEFAULT_RETENTION, encode_json, history_query, new_item, prune, read_history
+from gemini_voice_input.web_settings import WebSettingsServer
 
 
 def item(timestamp, text="sample transcript"):
@@ -71,7 +76,7 @@ class RetentionTests(unittest.TestCase):
         self.write([item(f"{date} 00:00:{i:02d}") for i in range(21)])
         config.save_ui_settings({"theme": "B"})
         before_config, before_history = self.ui.read_bytes(), self.history.read_bytes()
-        with patch("config.atomic_write", side_effect=PermissionError):
+        with patch("gemini_voice_input.config.atomic_write", side_effect=PermissionError):
             with self.assertRaises(PermissionError):
                 config.save_ui_settings({}, {"history_max_count": 20})
         self.assertEqual(self.ui.read_bytes(), before_config)
@@ -84,7 +89,7 @@ class RetentionTests(unittest.TestCase):
                 raise PermissionError
             return replace(src, dest)
 
-        with patch("config.os.replace", side_effect=fail_history):
+        with patch("gemini_voice_input.config.os.replace", side_effect=fail_history):
             with self.assertRaises(PermissionError):
                 config.save_ui_settings({}, {"history_max_count": 20})
             with self.assertRaises(PermissionError):
@@ -207,7 +212,7 @@ class RetentionTests(unittest.TestCase):
         status, mime, raw = send("GET", "/assets/shensuan_logo.png", auth=False)
         self.assertEqual((status, mime, raw[:8]), (200, "image/png", b"\x89PNG\r\n\x1a\n"))
         self.assertEqual(send("GET", "/assets/shensuan_logo.png?extra=1")[0], 404)
-        with patch("web_settings.RESOURCE_DIR", self.history.parent):
+        with patch("gemini_voice_input.web_settings.RESOURCE_DIR", self.history.parent):
             self.assertEqual(send("GET", "/assets/shensuan_logo.png", auth=False)[0], 404)
         self.history.write_bytes(b"invalid")
         self.assertEqual(send("GET", "/api/history")[0], 500)

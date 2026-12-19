@@ -4,6 +4,7 @@ from http.client import HTTPConnection
 import json
 import logging
 from pathlib import Path
+import sys
 import tempfile
 import threading
 import time
@@ -13,18 +14,21 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-import config
-from portable import safe_path
-import recovery
-from transcriber import (
+_SRC = str(Path(__file__).resolve().parents[1] / "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+from gemini_voice_input import config, recovery
+from gemini_voice_input.portable import safe_path
+from gemini_voice_input.transcriber import (
     LiveTranscribeSession,
     VoiceTranscriber,
     is_timeout_error,
     split_pcm_for_batch,
 )
-from updater import UpdateError
-from web_settings import WebSettingsServer
-from win_utils import GlobalHotkeyListener
+from gemini_voice_input.updater import UpdateError
+from gemini_voice_input.web_settings import WebSettingsServer
+from gemini_voice_input.win_utils import GlobalHotkeyListener
 
 
 def _make_pcm_with_pauses(total_sec: int, pause_at_secs: tuple[int, ...], sr: int = 16000) -> bytes:
@@ -136,7 +140,7 @@ class LiveConnectTimeoutTests(unittest.IsolatedAsyncioTestCase):
 
         live = LiveTranscribeSession("synthetic", connect_timeout=0.15)
         with patch(
-            "transcriber.genai.Client",
+            "gemini_voice_input.transcriber.genai.Client",
             return_value=SimpleNamespace(aio=SimpleNamespace(live=SimpleNamespace(connect=stalled_connect))),
         ):
             live.start(asyncio.get_running_loop())
@@ -165,7 +169,7 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
             self.addCleanup(p.stop)
 
         with patch("logging.FileHandler", return_value=logging.NullHandler()), patch("logging.basicConfig"):
-            from app import GeminiVoiceInputApp
+            from gemini_voice_input.app import GeminiVoiceInputApp
             self.app_cls = GeminiVoiceInputApp
 
     def _make_stub_app(self, mode="batch", target_hwnd=1001, dismissed=False):
@@ -198,12 +202,12 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
             "这是一段两分钟长语音的完整转写内容。",
             "gemini-3.5-flash-lite",
         )
-        with patch("app.get_foreground_window", return_value=2002), \
-                patch("app.is_window_valid", return_value=True), \
-                patch("app.paste_text_at_cursor") as paste, \
-                patch("app.pyperclip.copy") as clip_copy, \
-                patch("app.record_model_call"), \
-                patch("app.play_beep"):
+        with patch("gemini_voice_input.app.get_foreground_window", return_value=2002), \
+                patch("gemini_voice_input.app.is_window_valid", return_value=True), \
+                patch("gemini_voice_input.app.paste_text_at_cursor") as paste, \
+                patch("gemini_voice_input.app.pyperclip.copy") as clip_copy, \
+                patch("gemini_voice_input.app.record_model_call"), \
+                patch("gemini_voice_input.app.play_beep"):
             self.app_cls._finalize_worker(
                 app,
                 b"\x01\x00" * 16000 * 2,
@@ -233,12 +237,12 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
             "后台收起后完成的转写。",
             "gemini-3.5-flash-lite",
         )
-        with patch("app.get_foreground_window", return_value=1001), \
-                patch("app.is_window_valid", return_value=True), \
-                patch("app.paste_text_at_cursor") as paste, \
-                patch("app.pyperclip.copy") as clip_copy, \
-                patch("app.record_model_call"), \
-                patch("app.play_beep"):
+        with patch("gemini_voice_input.app.get_foreground_window", return_value=1001), \
+                patch("gemini_voice_input.app.is_window_valid", return_value=True), \
+                patch("gemini_voice_input.app.paste_text_at_cursor") as paste, \
+                patch("gemini_voice_input.app.pyperclip.copy") as clip_copy, \
+                patch("gemini_voice_input.app.record_model_call"), \
+                patch("gemini_voice_input.app.play_beep"):
             self.app_cls._finalize_worker(
                 app,
                 b"\x01\x00" * 16000 * 2,
@@ -256,12 +260,12 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
     def test_failed_paste_falls_back_to_clipboard_and_antiloss_notice(self):
         app = self._make_stub_app(target_hwnd=1001, dismissed=False)
         app.transcriber.transcribe_batch_fallback.return_value = ("上屏异常兜底测试。", "gemini-3.5-flash-lite")
-        with patch("app.get_foreground_window", return_value=1001), \
-                patch("app.is_window_valid", return_value=True), \
-                patch("app.paste_text_at_cursor", return_value=False) as paste, \
-                patch("app.pyperclip.copy") as clip_copy, \
-                patch("app.record_model_call"), \
-                patch("app.play_beep"):
+        with patch("gemini_voice_input.app.get_foreground_window", return_value=1001), \
+                patch("gemini_voice_input.app.is_window_valid", return_value=True), \
+                patch("gemini_voice_input.app.paste_text_at_cursor", return_value=False) as paste, \
+                patch("gemini_voice_input.app.pyperclip.copy") as clip_copy, \
+                patch("gemini_voice_input.app.record_model_call"), \
+                patch("gemini_voice_input.app.play_beep"):
             self.app_cls._finalize_worker(app, b"\x01\x00" * 16000, None, 5.0, target_hwnd=1001)
 
         paste.assert_called_once()
@@ -273,7 +277,7 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
         app = self._make_stub_app(target_hwnd=1001)
         app.transcriber.transcribe_batch_fallback.side_effect = RuntimeError("timeout")
 
-        with patch("app.play_beep"):
+        with patch("gemini_voice_input.app.play_beep"):
             self.app_cls._finalize_worker(app, pcm, None, 62.0, target_hwnd=1001)
 
         # Audio MUST be preserved on disk and retry banner MUST appear
@@ -289,9 +293,9 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
         app.transcriber.transcribe_batch_fallback.side_effect = None
         app.transcriber.transcribe_batch_fallback.return_value = ("重试恢复出来的两分钟长段内容！", "gemini-3.5-flash-lite")
 
-        with patch("app.pyperclip.copy") as clip_copy, \
-                patch("app.record_model_call"), \
-                patch("app.play_beep"):
+        with patch("gemini_voice_input.app.pyperclip.copy") as clip_copy, \
+                patch("gemini_voice_input.app.record_model_call"), \
+                patch("gemini_voice_input.app.play_beep"):
             loaded = recovery.load_failed_audio()
             self.assertIsNotNone(loaded)
             loaded_pcm, meta = loaded
@@ -309,7 +313,7 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
         config.append_history("最新一条历史转写结果", "gemini-transcribe-live-1", 1.2)
         app = self._make_stub_app()
         app.state = "ready"
-        with patch("app.pyperclip.copy") as clip_copy:
+        with patch("gemini_voice_input.app.pyperclip.copy") as clip_copy:
             ok = self.app_cls.copy_last_transcript(app)
         self.assertTrue(ok)
         clip_copy.assert_called_once_with("最新一条历史转写结果")
@@ -346,7 +350,7 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
         self.assertEqual(data["failed_audio"]["duration"], 55.0)
         self.assertIn("copy_last_hotkey", data)
 
-        with patch("web_settings.pyperclip.copy") as web_copy:
+        with patch("gemini_voice_input.web_settings.pyperclip.copy") as web_copy:
             st, res = call("POST", "/api/copy_last", {})
         self.assertEqual((st, res["ok"], res["chars"]), (200, True, len("最新一条历史转写结果")))
         web_copy.assert_called_once_with("最新一条历史转写结果")
@@ -370,7 +374,7 @@ class FocusAntiLossAndRecoveryTests(unittest.TestCase):
 
     def test_overlay_renders_long_processing_notice_and_retry_cards(self):
         import tkinter as tk
-        from overlay import FloatingVoiceOverlay
+        from gemini_voice_input.overlay import FloatingVoiceOverlay
 
         root = tk.Tk()
         root.withdraw()
