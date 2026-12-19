@@ -1,7 +1,7 @@
 """Release version and opt-in update configuration."""
 import os
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 APP_NAME = "Gemini Voice Input"
 DEFAULT_GITHUB_REPO = "Fuku2020/gemini-voice-input"
 
